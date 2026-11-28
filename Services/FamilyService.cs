@@ -9,34 +9,42 @@ public sealed class FamilyService(IPersonRepository repository)
 
     public Task<IReadOnlyList<Person>> GetAllAsync() => repository.GetAllAsync();
 
-    /// <summary>
-    /// Everyone removed along with a person: their spouse and descendants. A removed spouse also takes their own
-    /// ancestors with them, as long as nobody else descends from those ancestors.
-    /// </summary>
-    public static IReadOnlyList<Person> Subtree(IReadOnlyList<Person> all, int id)
-    {
-        var byId = all.ToDictionary(p => p.Id);
-        var removed = new HashSet<int>();
-        if (byId.TryGetValue(id, out var start)) Collect(start, start.SpouseOfId is not null);
-        return [.. all.Where(p => removed.Contains(p.Id))];
+    /// <summary>The relatives that must be re-pointed when one person is removed, and whether that splits the tree.</summary>
+    public sealed record RemovalPlan(IReadOnlyList<Person> Updated, bool SplitsTree);
 
-        void Collect(Person person, bool withAncestors)
-        {
-            if (!removed.Add(person.Id)) return;
-            foreach (var spouse in all.Where(p => p.SpouseOfId == person.Id)) Collect(spouse, true);
-            foreach (var child in all.Where(p => p.ParentId == person.Id)) Collect(child, false);
-            if (withAncestors && person.ParentId is { } parentId
-                && all.All(p => p.ParentId != parentId || removed.Contains(p.Id)))
-                Collect(byId[parentId], true);
-        }
+    /// <summary>
+    /// Removing a person deletes only that person. Their spouse becomes a primary of their own and inherits the
+    /// children, so a couple's children stay linked. Without a spouse the children lose their parent link.
+    /// SplitsTree is true when the removal leaves more disconnected pieces than before.
+    /// </summary>
+    /// <exception cref="ArgumentException">No such person.</exception>
+    public static RemovalPlan PlanRemoval(IReadOnlyList<Person> all, int id)
+    {
+        if (all.All(p => p.Id != id)) throw new ArgumentException("No such person.");
+        var spouse = all.FirstOrDefault(p => p.SpouseOfId == id);
+        var remaining = all.Where(p => p.Id != id)
+            .Select(p => p.SpouseOfId == id ? p with { SpouseOfId = null }
+                : p.ParentId == id ? p with { ParentId = spouse?.Id }
+                : p)
+            .ToList();
+        return new([.. remaining.Except(all)], Components(remaining) > Components(all));
+    }
+
+    private static int Components(IReadOnlyList<Person> people)
+    {
+        var root = people.ToDictionary(p => p.Id, p => p.Id);
+        int Find(int x) => root[x] == x ? x : root[x] = Find(root[x]);
+        foreach (var p in people)
+            foreach (var other in new[] { p.ParentId, p.SpouseOfId })
+                if (other is { } o && root.ContainsKey(o)) root[Find(p.Id)] = Find(o);
+        return people.Count(p => Find(p.Id) == p.Id);
     }
 
     /// <exception cref="ArgumentException">No such person.</exception>
     public async Task RemoveAsync(int id)
     {
-        var removed = Subtree(await repository.GetAllAsync(), id);
-        if (removed.Count == 0) throw new ArgumentException("No such person.");
-        await repository.RemoveAsync(removed.Select(p => p.Id).ToHashSet());
+        var plan = PlanRemoval(await repository.GetAllAsync(), id);
+        await repository.RemoveAsync(id, plan.Updated);
     }
 
     /// <exception cref="ArgumentException">The person is invalid or cannot be placed where requested.</exception>

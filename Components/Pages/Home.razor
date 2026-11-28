@@ -85,7 +85,8 @@
         else
         {
             <form @onsubmit="SubmitRemove">
-                <p class="panel__text">@RemoveText</p>
+                <p class="panel__text">Osoba će biti trajno uklonjena.</p>
+                @if (removeHangs) { <p class="panel__warning" role="alert">Ova osoba povezuje delove stabla. Kada se ukloni, deo stabla ostaje nepovezan sa ostatkom.</p> }
                 @if (error is not null) { <p class="panel__error" role="alert">@error</p> }
                 <div class="panel__actions">
                     <button type="button" class="panel__cancel" @onclick="ClosePanel">Otkaži</button>
@@ -109,7 +110,7 @@
     PanelKind kind;
     SlotRef? slot;
     Person? removeTarget;
-    int removeCount;
+    bool removeHangs;
     string password = "", firstName = "", lastName = "";
     Gender? gender;
     string? error;
@@ -153,11 +154,6 @@
             ? $"{slot?.Type switch { "child" => "Roditelj", "parent" => "Roditelj osobe", _ => "Supružnik osobe" }}: {r.FirstName} {r.LastName}"
             : "Stablo je prazno, počni od prve osobe.",
     };
-
-    // Count is captured when the panel opens so the text doesn't change while it fades out after removal.
-    string RemoveText => removeCount > 1
-        ? $"Biće trajno uklonjeno {removeCount} {(removeCount % 10 is >= 2 and <= 4 && removeCount % 100 is < 12 or > 14 ? "osobe" : "osoba")}: ova osoba i svi koji zavise od nje (supružnik, potomci i roditelji bez druge dece)."
-        : "Osoba će biti trajno uklonjena.";
 
     protected override async Task OnInitializedAsync() => people = await Family.GetAllAsync();
 
@@ -231,7 +227,7 @@
     {
         if (!isAdmin || people.FirstOrDefault(p => p.Id == id) is not { } target) return;
         removeTarget = target;
-        removeCount = FamilyService.Subtree(people, id).Count;
+        removeHangs = FamilyService.PlanRemoval(people, id).SplitsTree;
         kind = PanelKind.Remove;
         error = null;
         panelOpen = true;

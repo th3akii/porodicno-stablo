@@ -466,6 +466,17 @@ main { height: 100%; }
 .person.is-active { border-color: var(--danger); box-shadow: 0 0 0 4px color-mix(in oklab, var(--danger) 18%, transparent); }
 
 .panel__text { margin: 0 0 1.1rem; font-size: 0.9rem; line-height: 1.45; }
+
+.panel__warning {
+    margin: -0.4rem 0 1.1rem;
+    padding: 0.6rem 0.75rem;
+    font-size: 0.82rem;
+    line-height: 1.4;
+    color: var(--danger);
+    background: color-mix(in oklab, var(--danger) 8%, transparent);
+    border-left: 3px solid var(--danger);
+    border-radius: 0 8px 8px 0;
+}
 .panel__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
 
 .panel__cancel {

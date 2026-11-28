@@ -54,12 +54,13 @@ public sealed class JsonPersonRepository(IWebHostEnvironment env) : IPersonRepos
         finally { gate.Release(); }
     }
 
-    public async Task RemoveAsync(IReadOnlySet<int> ids)
+    public async Task RemoveAsync(int id, IReadOnlyList<Person> updated)
     {
         await gate.WaitAsync();
         try
         {
-            List<Person> next = [.. (await LoadAsync()).Where(p => !ids.Contains(p.Id))];
+            var changed = updated.ToDictionary(p => p.Id);
+            List<Person> next = [.. (await LoadAsync()).Where(p => p.Id != id).Select(p => changed.GetValueOrDefault(p.Id, p))];
             await SaveAsync(next);
             people = next;
         }
