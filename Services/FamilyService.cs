@@ -9,6 +9,27 @@ public sealed class FamilyService(IPersonRepository repository)
 
     public Task<IReadOnlyList<Person>> GetAllAsync() => repository.GetAllAsync();
 
+    /// <summary>The person plus everyone who goes with them: their spouse and, recursively, their children's families.</summary>
+    public static IReadOnlyList<Person> Subtree(IReadOnlyList<Person> all, int id)
+    {
+        var removed = new List<Person>();
+        var pending = new Queue<int>([id]);
+        while (pending.TryDequeue(out var current))
+        {
+            removed.AddRange(all.Where(p => p.Id == current || p.SpouseOfId == current));
+            foreach (var child in all.Where(p => p.ParentId == current)) pending.Enqueue(child.Id);
+        }
+        return removed;
+    }
+
+    /// <exception cref="ArgumentException">No such person.</exception>
+    public async Task RemoveAsync(int id)
+    {
+        var removed = Subtree(await repository.GetAllAsync(), id);
+        if (removed.Count == 0) throw new ArgumentException("No such person.");
+        await repository.RemoveAsync(removed.Select(p => p.Id).ToHashSet());
+    }
+
     /// <exception cref="ArgumentException">The person is invalid or cannot be placed where requested.</exception>
     public async Task<Person> AddAsync(NewPerson input)
     {

@@ -9,4 +9,7 @@ public interface IPersonRepository
 
     /// <summary>Persists the person and assigns its Id.</summary>
     Task<Person> AddAsync(NewPerson person);
+
+    /// <summary>Deletes the people with the given ids.</summary>
+    Task RemoveAsync(IReadOnlySet<int> ids);
 }

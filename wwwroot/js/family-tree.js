@@ -7,6 +7,7 @@ const EASE = d3.easeCubicOut;
 
 const SLOT_LABEL = { child: "Dodaj dete", spouse: "Dodaj supružnika", first: "Dodaj prvu osobu" };
 const PLUS_ICON = `<svg class="slot__plus" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`;
+const CLOSE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
 
 let host, stage, links, zoom, dotnet, bounds, wasEdit;
 
@@ -74,6 +75,9 @@ function buildCard(el, d, byId) {
   el.attr("class", "card person").attr("data-gender", p.gender.toLowerCase()).attr("title", full);
   el.append("span").attr("class", "person__mark").attr("aria-hidden", "true").text(initial(p.firstName) + initial(p.lastName));
   el.append("span").attr("class", "person__name").text(full);
+  el.append("button").attr("type", "button").attr("class", "person__remove").attr("aria-label", `Ukloni osobu: ${full}`)
+    .html(CLOSE_ICON)
+    .on("click", () => dotnet.invokeMethodAsync("OnRemove", p.id));
 }
 
 function update(people, edit, activeKey) {
@@ -130,7 +134,7 @@ function update(people, edit, activeKey) {
 }
 
 function focusFirst(selector) {
-  document.querySelector(`${selector} input`)?.focus();
+  document.querySelector(`${selector} input, ${selector} .panel__cancel`)?.focus();
 }
 
 window.familyTree = { init, update, focusFirst };

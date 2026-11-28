@@ -54,7 +54,7 @@
                 <button type="submit" class="panel__submit">Uđi u uređivanje</button>
             </form>
         }
-        else
+        else if (kind == PanelKind.Add)
         {
             <form @onsubmit="SubmitAdd">
                 <label class="field">
@@ -82,11 +82,22 @@
                 <button type="submit" class="panel__submit">Dodaj osobu</button>
             </form>
         }
+        else
+        {
+            <form @onsubmit="SubmitRemove">
+                <p class="panel__text">@RemoveText</p>
+                @if (error is not null) { <p class="panel__error" role="alert">@error</p> }
+                <div class="panel__actions">
+                    <button type="button" class="panel__cancel" @onclick="ClosePanel">Otkaži</button>
+                    <button type="submit" class="panel__submit panel__submit--danger">Ukloni</button>
+                </div>
+            </form>
+        }
     </aside>
 </div>
 
 @code {
-    enum PanelKind { Login, Add }
+    enum PanelKind { Login, Add, Remove }
 
     record SlotRef(string Type, int? RelatedId);
 
@@ -97,6 +108,8 @@
     bool isAdmin, panelOpen, focusPanel;
     PanelKind kind;
     SlotRef? slot;
+    Person? removeTarget;
+    int removeCount;
     string password = "", firstName = "", lastName = "";
     Gender? gender;
     string? error;
@@ -109,23 +122,41 @@
         _ => "Ženski",
     };
 
-    // Highlights the slot being filled while its panel is open.
-    string? ActiveKey => panelOpen && kind == PanelKind.Add && slot is not null ? $"{slot.Type}:{slot.RelatedId}" : null;
+    // Highlights the slot being filled, or the person being removed, while the panel is open.
+    string? ActiveKey => !panelOpen ? null : kind switch
+    {
+        PanelKind.Add when slot is not null => $"{slot.Type}:{slot.RelatedId}",
+        PanelKind.Remove when removeTarget is not null => $"p:{removeTarget.Id}",
+        _ => null,
+    };
 
     Person? Related => slot?.RelatedId is { } id ? people.FirstOrDefault(p => p.Id == id) : null;
 
-    string Title => kind == PanelKind.Login ? "Administracija" : slot?.Type switch
+    string Title => kind switch
     {
-        "child" => "Dodaj dete",
-        "spouse" => "Dodaj supružnika",
-        _ => "Dodaj prvu osobu",
+        PanelKind.Login => "Administracija",
+        PanelKind.Remove => "Ukloni osobu",
+        _ => slot?.Type switch
+        {
+            "child" => "Dodaj dete",
+            "spouse" => "Dodaj supružnika",
+            _ => "Dodaj prvu osobu",
+        },
     };
 
-    string Hint => kind == PanelKind.Login
-        ? "Unesi lozinku za uređivanje stabla."
-        : Related is { } r
+    string Hint => kind switch
+    {
+        PanelKind.Login => "Unesi lozinku za uređivanje stabla.",
+        PanelKind.Remove => $"{removeTarget?.FirstName} {removeTarget?.LastName}",
+        _ => Related is { } r
             ? $"{(slot?.Type == "child" ? "Roditelj" : "Supružnik osobe")}: {r.FirstName} {r.LastName}"
-            : "Stablo je prazno, počni od prve osobe.";
+            : "Stablo je prazno, počni od prve osobe.",
+    };
+
+    // Count is captured when the panel opens so the text doesn't change while it fades out after removal.
+    string RemoveText => removeCount > 1
+        ? $"Biće trajno uklonjeno {removeCount} osoba: ova osoba, supružnik i svi potomci."
+        : "Osoba će biti trajno uklonjena.";
 
     protected override async Task OnInitializedAsync() => people = await Family.GetAllAsync();
 
@@ -192,6 +223,37 @@
         StateHasChanged();
         await RefreshTree();
     });
+
+    // Called from the tree when a card's remove button is clicked; admin check repeated as in OnSlot.
+    [JSInvokable]
+    public Task OnRemove(int id) => InvokeAsync(async () =>
+    {
+        if (!isAdmin || people.FirstOrDefault(p => p.Id == id) is not { } target) return;
+        removeTarget = target;
+        removeCount = FamilyService.Subtree(people, id).Count;
+        kind = PanelKind.Remove;
+        error = null;
+        panelOpen = true;
+        focusPanel = true;
+        StateHasChanged();
+        await RefreshTree();
+    });
+
+    async Task SubmitRemove()
+    {
+        if (!isAdmin || removeTarget is null) return;
+        try { await Family.RemoveAsync(removeTarget.Id); }
+        catch (ArgumentException)
+        {
+            error = "Osobu nije moguće ukloniti.";
+            return;
+        }
+
+        people = await Family.GetAllAsync();
+        panelOpen = false;
+        error = null;
+        await RefreshTree();
+    }
 
     async Task ClosePanel()
     {

@@ -53,6 +53,18 @@ public sealed class JsonPersonRepository(IWebHostEnvironment env) : IPersonRepos
         finally { gate.Release(); }
     }
 
+    public async Task RemoveAsync(IReadOnlySet<int> ids)
+    {
+        await gate.WaitAsync();
+        try
+        {
+            List<Person> next = [.. (await LoadAsync()).Where(p => !ids.Contains(p.Id))];
+            await SaveAsync(next);
+            people = next;
+        }
+        finally { gate.Release(); }
+    }
+
     private async Task<List<Person>> LoadAsync()
     {
         if (people is not null) return people;
