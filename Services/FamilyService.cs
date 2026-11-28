@@ -51,10 +51,7 @@ public sealed class FamilyService(IPersonRepository repository)
     public async Task<Person> AddAsync(NewPerson input)
     {
         var person = input with { FirstName = input.FirstName.Trim(), LastName = input.LastName.Trim() };
-        if (person.FirstName.Length is 0 or > MaxNameLength || person.LastName.Length is 0 or > MaxNameLength)
-            throw new ArgumentException("Name is empty or too long.");
-        if (!Enum.IsDefined(person.Gender))
-            throw new ArgumentException("Unknown gender.");
+        Validate(person.FirstName, person.LastName, person.Gender);
 
         var all = await repository.GetAllAsync();
         var hasParent = person.ParentId is not null;
@@ -79,5 +76,24 @@ public sealed class FamilyService(IPersonRepository repository)
             throw new ArgumentException("That person already has parents.");
 
         return await repository.AddAsync(person);
+    }
+
+    /// <exception cref="ArgumentException">No such person, or the details are invalid.</exception>
+    public async Task UpdateAsync(int id, string firstName, string lastName, Gender gender)
+    {
+        firstName = firstName.Trim();
+        lastName = lastName.Trim();
+        Validate(firstName, lastName, gender);
+        if ((await repository.GetAllAsync()).FirstOrDefault(p => p.Id == id) is not { } existing)
+            throw new ArgumentException("No such person.");
+        await repository.UpdateAsync(existing with { FirstName = firstName, LastName = lastName, Gender = gender });
+    }
+
+    private static void Validate(string firstName, string lastName, Gender gender)
+    {
+        if (firstName.Length is 0 or > MaxNameLength || lastName.Length is 0 or > MaxNameLength)
+            throw new ArgumentException("Name is empty or too long.");
+        if (!Enum.IsDefined(gender))
+            throw new ArgumentException("Unknown gender.");
     }
 }

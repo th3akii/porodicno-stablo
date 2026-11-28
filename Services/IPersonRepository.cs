@@ -10,6 +10,9 @@ public interface IPersonRepository
     /// <summary>Persists the person and assigns its Id.</summary>
     Task<Person> AddAsync(NewPerson person);
 
+    /// <summary>Replaces the stored person that has the same Id.</summary>
+    Task UpdateAsync(Person person);
+
     /// <summary>Deletes the person and saves the relinked relatives in the same write.</summary>
     Task RemoveAsync(int id, IReadOnlyList<Person> updated);
 }

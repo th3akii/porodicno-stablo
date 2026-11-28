@@ -462,6 +462,9 @@ main { height: 100%; }
 .page:not(.page--edit) .person__remove { opacity: 0; visibility: hidden; }
 /* Invisible padding so the 22px button is a comfortable touch target. */
 .person__remove::after { content: ""; position: absolute; inset: -0.6rem; }
+.person__edit { right: auto; left: -0.5rem; }
+.person__edit:hover, .person__edit:focus-visible { color: var(--ink); border-color: var(--ink); }
+.person__edit:focus-visible { outline-color: var(--ink); }
 
 .person.is-active { border-color: var(--danger); box-shadow: 0 0 0 4px color-mix(in oklab, var(--danger) 18%, transparent); }
 

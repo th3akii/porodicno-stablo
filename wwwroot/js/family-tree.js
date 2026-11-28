@@ -9,6 +9,7 @@ const EASE = d3.easeCubicOut;
 const SLOT_LABEL = { child: "Dodaj dete", spouse: "Dodaj supružnika", parent: "Dodaj roditelja", first: "Dodaj prvu osobu" };
 const PLUS_ICON = `<svg class="slot__plus" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`;
 const CLOSE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
+const EDIT_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/></svg>`;
 
 let host, stage, links, zoom, dotnet, bounds, wasEdit;
 
@@ -181,6 +182,9 @@ function buildCard(el, d, byId) {
   el.attr("class", "card person").attr("data-gender", p.gender.toLowerCase()).attr("title", full);
   el.append("span").attr("class", "person__mark").attr("aria-hidden", "true").text(initial(p.firstName) + initial(p.lastName));
   el.append("span").attr("class", "person__name").text(full);
+  el.append("button").attr("type", "button").attr("class", "person__remove person__edit").attr("aria-label", `Izmeni osobu: ${full}`)
+    .html(EDIT_ICON)
+    .on("click", () => dotnet.invokeMethodAsync("OnEdit", p.id));
   el.append("button").attr("type", "button").attr("class", "person__remove").attr("aria-label", `Ukloni osobu: ${full}`)
     .html(CLOSE_ICON)
     .on("click", () => dotnet.invokeMethodAsync("OnRemove", p.id));

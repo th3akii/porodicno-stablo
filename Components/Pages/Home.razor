@@ -10,7 +10,7 @@
 <PageTitle>Porodično stablo</PageTitle>
 
 <div class="page @(isAdmin ? "page--edit" : "")">
-    <h1 class="page__title">Porodično stablo<small>Porodica</small></h1>
+    <h1 class="page__title">Porodično stablo</h1>
 
     <div class="edit-badge" inert="@(!isAdmin)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM14 6l4 4" /></svg>
@@ -54,9 +54,9 @@
                 <button type="submit" class="panel__submit">Uđi u uređivanje</button>
             </form>
         }
-        else if (kind == PanelKind.Add)
+        else if (kind is PanelKind.Add or PanelKind.Edit)
         {
-            <form @onsubmit="SubmitAdd">
+            <form @onsubmit="Submit">
                 <label class="field">
                     <span>Ime</span>
                     <input type="text" maxlength="40" autocomplete="off" @bind="firstName" @bind:event="oninput" />
@@ -79,7 +79,7 @@
                     </div>
                 </fieldset>
                 @if (error is not null) { <p class="panel__error" role="alert">@error</p> }
-                <button type="submit" class="panel__submit">Dodaj osobu</button>
+                <button type="submit" class="panel__submit">@(kind == PanelKind.Edit ? "Sačuvaj" : "Dodaj osobu")</button>
             </form>
         }
         else
@@ -98,7 +98,7 @@
 </div>
 
 @code {
-    enum PanelKind { Login, Add, Remove }
+    enum PanelKind { Login, Add, Edit, Remove }
 
     record SlotRef(string Type, int? RelatedId);
 
@@ -109,7 +109,7 @@
     bool isAdmin, panelOpen, focusPanel;
     PanelKind kind;
     SlotRef? slot;
-    Person? removeTarget;
+    Person? removeTarget, editTarget;
     bool removeHangs;
     string password = "", firstName = "", lastName = "";
     Gender? gender;
@@ -128,6 +128,7 @@
     {
         PanelKind.Add when slot is not null => $"{slot.Type}:{slot.RelatedId}",
         PanelKind.Remove when removeTarget is not null => $"p:{removeTarget.Id}",
+        PanelKind.Edit when editTarget is not null => $"p:{editTarget.Id}",
         _ => null,
     };
 
@@ -137,6 +138,7 @@
     {
         PanelKind.Login => "Administracija",
         PanelKind.Remove => "Ukloni osobu",
+        PanelKind.Edit => "Izmeni osobu",
         _ => slot?.Type switch
         {
             "child" => "Dodaj dete",
@@ -150,6 +152,7 @@
     {
         PanelKind.Login => "Unesi lozinku za uređivanje stabla.",
         PanelKind.Remove => $"{removeTarget?.FirstName} {removeTarget?.LastName}",
+        PanelKind.Edit => $"{editTarget?.FirstName} {editTarget?.LastName}",
         _ => Related is { } r
             ? $"{slot?.Type switch { "child" => "Roditelj", "parent" => "Roditelj osobe", _ => "Supružnik osobe" }}: {r.FirstName} {r.LastName}"
             : "Stablo je prazno, počni od prve osobe.",
@@ -221,6 +224,23 @@
         await RefreshTree();
     });
 
+    // Called from the tree when a card's edit button is clicked; admin check repeated as in OnSlot.
+    [JSInvokable]
+    public Task OnEdit(int id) => InvokeAsync(async () =>
+    {
+        if (!isAdmin || people.FirstOrDefault(p => p.Id == id) is not { } target) return;
+        editTarget = target;
+        firstName = target.FirstName;
+        lastName = target.LastName;
+        gender = target.Gender;
+        kind = PanelKind.Edit;
+        error = null;
+        panelOpen = true;
+        focusPanel = true;
+        StateHasChanged();
+        await RefreshTree();
+    });
+
     // Called from the tree when a card's remove button is clicked; admin check repeated as in OnSlot.
     [JSInvokable]
     public Task OnRemove(int id) => InvokeAsync(async () =>
@@ -263,12 +283,38 @@
         if (e.Key == "Escape") await ClosePanel();
     }
 
+    Task Submit() => kind == PanelKind.Edit ? SubmitEdit() : SubmitAdd();
+
+    bool FormValid()
+    {
+        if (string.IsNullOrWhiteSpace(firstName)) error = "Unesi ime.";
+        else if (string.IsNullOrWhiteSpace(lastName)) error = "Unesi prezime.";
+        else if (gender is null) error = "Odaberi pol.";
+        else return true;
+        return false;
+    }
+
+    async Task SubmitEdit()
+    {
+        if (!isAdmin || editTarget is null || !FormValid()) return;
+
+        try { await Family.UpdateAsync(editTarget.Id, firstName, lastName, gender!.Value); }
+        catch (ArgumentException)
+        {
+            error = "Osobu nije moguće izmeniti.";
+            return;
+        }
+
+        people = await Family.GetAllAsync();
+        panelOpen = false;
+        error = null;
+        await RefreshTree();
+    }
+
     async Task SubmitAdd()
     {
-        if (!isAdmin || slot is null) return;
-        if (string.IsNullOrWhiteSpace(firstName)) { error = "Unesi ime."; return; }
-        if (string.IsNullOrWhiteSpace(lastName)) { error = "Unesi prezime."; return; }
-        if (gender is not { } g) { error = "Odaberi pol."; return; }
+        if (!isAdmin || slot is null || !FormValid()) return;
+        var g = gender!.Value;
 
         try
         {
