@@ -69,8 +69,9 @@ function computeLayout(people, edit) {
   const spouseOf = new Map(people.filter((p) => p.spouseOfId != null).map((p) => [p.spouseOfId, p]));
   const units = new Map(people.filter((p) => p.spouseOfId == null).map((p) => [p.id, { primary: p, spouse: spouseOf.get(p.id) }]));
   const unitOf = (p) => units.get(p.spouseOfId ?? p.id);
-  const kids = (u) => people.filter((c) => c.parentId === u.primary.id);
-  const parentUnit = (p) => (p?.parentId != null && byId.has(p.parentId) ? unitOf(byId.get(p.parentId)) : null);
+  const hasParents = (p) => p.motherId != null || p.fatherId != null;
+  const kids = (u) => people.filter((c) => [c.motherId, c.fatherId].some((id) => id != null && (id === u.primary.id || id === u.spouse?.id)));
+  const parentUnit = (p) => (p && hasParents(p) ? unitOf(byId.get(p.motherId ?? p.fatherId)) : null);
 
   // Generation per unit, plus a left-to-right visit order: a unit's primary side before its spouse side.
   const gen = new Map(), visit = new Map(), spouseSideKey = new Map();
@@ -102,12 +103,12 @@ function computeLayout(people, edit) {
 
   const roots = [];
   units.forEach((u) => {
-    if (u.primary.parentId == null) {
+    if (!hasParents(u.primary)) {
       const n = unitNode(u);
       const node = edit ? parentSlot(u.primary, n.gen - 1, [n]) : n;
       roots.push({ order: visit.get(u), top: node.gen, node });
     }
-    if (edit && u.spouse && u.spouse.parentId == null) {
+    if (edit && u.spouse && !hasParents(u.spouse)) {
       const g = rowOf(u) - 1;
       roots.push({ order: spouseSideKey.get(u), top: g, node: parentSlot(u.spouse, g, []) });
     }

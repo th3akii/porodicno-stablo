@@ -1,18 +1,17 @@
-using PorodicnoStablo.Models;
+using Chetah.Generated;
 
 namespace PorodicnoStablo.Services;
 
-// Storage seam: swap JsonPersonRepository for a SQLite/EF implementation in Program.cs when the database exists.
 public interface IPersonRepository
 {
-    Task<IReadOnlyList<Person>> GetAllAsync();
+    Task<IReadOnlyList<PersonRow>> GetAllAsync();
 
-    /// <summary>Persists the person and assigns its Id.</summary>
-    Task<Person> AddAsync(NewPerson person);
+    /// <summary>Persists the person; its Id is ignored and assigned.</summary>
+    Task<PersonRow> AddAsync(PersonRow person);
 
     /// <summary>Replaces the stored person that has the same Id.</summary>
-    Task UpdateAsync(Person person);
+    Task UpdateAsync(PersonRow person);
 
-    /// <summary>Deletes the person and saves the relinked relatives in the same write.</summary>
-    Task RemoveAsync(int id, IReadOnlyList<Person> updated);
+    /// <summary>Saves the relatives, then deletes the person, in one write.</summary>
+    Task RemoveAsync(long id, IReadOnlyList<PersonRow> updated);
 }

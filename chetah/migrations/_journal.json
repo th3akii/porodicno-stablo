@@ -31,6 +31,94 @@
           "name": null
         }
       ]
+    },
+    {
+      "id": "20261128175922_add_person_spouse_of_id_plus_9",
+      "slug": "add_person_spouse_of_id_plus_9",
+      "hash": "5654c10463ee945ea872a03640ea2114896522b6634bb35219d856774ac9e4b0",
+      "statements": 10,
+      "operations": [
+        {
+          "kind": "add_column",
+          "table": "person",
+          "column": "spouse_of_id",
+          "destructive": false,
+          "statement": "-- ALTER TABLE \"person\" ADD COLUMN \"spouse_of_id\" INTEGER (done by the rebuild of \"person\")",
+          "name": null
+        },
+        {
+          "kind": "add_constraint",
+          "table": "person",
+          "column": "spouse_of_id",
+          "destructive": false,
+          "statement": "-- rebuild \"person\": add foreign key \"fk_person_spouse_of\" (\"spouse_of_id\")",
+          "name": null
+        },
+        {
+          "kind": "statement",
+          "table": "",
+          "column": null,
+          "destructive": false,
+          "statement": "PRAGMA legacy_alter_table = ON",
+          "name": null
+        },
+        {
+          "kind": "statement",
+          "table": "",
+          "column": null,
+          "destructive": false,
+          "statement": "CREATE TABLE \"__chetah_new_person\" (\n    \"id\" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,\n    \"first_name\" TEXT NOT NULL,\n    \"last_name\" TEXT NOT NULL,\n    \"gender\" TEXT NOT NULL,\n    \"mother_id\" INTEGER,\n    \"father_id\" INTEGER,\n    \"spouse_of_id\" INTEGER,\n    CONSTRAINT \"fk_person_mother\" FOREIGN KEY (\"mother_id\") REFERENCES \"person\" (\"id\"),\n    CONSTRAINT \"fk_person_father\" FOREIGN KEY (\"father_id\") REFERENCES \"person\" (\"id\"),\n    CONSTRAINT \"fk_person_spouse_of\" FOREIGN KEY (\"spouse_of_id\") REFERENCES \"person\" (\"id\")\n)",
+          "name": null
+        },
+        {
+          "kind": "statement",
+          "table": "",
+          "column": null,
+          "destructive": false,
+          "statement": "INSERT INTO \"__chetah_new_person\" (\"id\", \"first_name\", \"last_name\", \"gender\", \"mother_id\", \"father_id\") SELECT \"id\", \"first_name\", \"last_name\", \"gender\", \"mother_id\", \"father_id\" FROM \"person\"",
+          "name": null
+        },
+        {
+          "kind": "statement",
+          "table": "",
+          "column": null,
+          "destructive": false,
+          "statement": "DELETE FROM sqlite_sequence WHERE name = '__chetah_new_person'",
+          "name": null
+        },
+        {
+          "kind": "statement",
+          "table": "",
+          "column": null,
+          "destructive": false,
+          "statement": "INSERT INTO sqlite_sequence (name, seq) SELECT '__chetah_new_person', seq FROM sqlite_sequence WHERE name = 'person'",
+          "name": null
+        },
+        {
+          "kind": "statement",
+          "table": "",
+          "column": null,
+          "destructive": false,
+          "statement": "DROP TABLE \"person\"",
+          "name": null
+        },
+        {
+          "kind": "statement",
+          "table": "",
+          "column": null,
+          "destructive": false,
+          "statement": "ALTER TABLE \"__chetah_new_person\" RENAME TO \"person\"",
+          "name": null
+        },
+        {
+          "kind": "statement",
+          "table": "",
+          "column": null,
+          "destructive": false,
+          "statement": "PRAGMA legacy_alter_table = OFF",
+          "name": null
+        }
+      ]
     }
   ]
 }

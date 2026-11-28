@@ -1,0 +1,135 @@
+{
+  "tables": [
+    {
+      "name": "person",
+      "columns": [
+        {
+          "name": "id",
+          "type": "integer",
+          "notNull": true,
+          "default": null,
+          "identity": true,
+          "rawDefault": null
+        },
+        {
+          "name": "first_name",
+          "type": "text",
+          "notNull": true,
+          "default": null,
+          "identity": false,
+          "rawDefault": null
+        },
+        {
+          "name": "last_name",
+          "type": "text",
+          "notNull": true,
+          "default": null,
+          "identity": false,
+          "rawDefault": null
+        },
+        {
+          "name": "gender",
+          "type": "text",
+          "notNull": true,
+          "default": null,
+          "identity": false,
+          "rawDefault": null
+        },
+        {
+          "name": "mother_id",
+          "type": "integer",
+          "notNull": false,
+          "default": null,
+          "identity": false,
+          "rawDefault": null
+        },
+        {
+          "name": "father_id",
+          "type": "integer",
+          "notNull": false,
+          "default": null,
+          "identity": false,
+          "rawDefault": null
+        },
+        {
+          "name": "spouse_of_id",
+          "type": "integer",
+          "notNull": false,
+          "default": null,
+          "identity": false,
+          "rawDefault": null
+        }
+      ]
+    }
+  ],
+  "foreignObjects": null,
+  "constraints": [
+    {
+      "name": "person_pkey",
+      "kind": "p",
+      "table": "person",
+      "columns": [
+        "id"
+      ],
+      "refTable": null,
+      "refColumns": null,
+      "onDelete": "no action",
+      "onUpdate": "no action",
+      "match": "simple",
+      "deferrable": false,
+      "initiallyDeferred": false
+    },
+    {
+      "name": "fk_person_mother",
+      "kind": "f",
+      "table": "person",
+      "columns": [
+        "mother_id"
+      ],
+      "refTable": "person",
+      "refColumns": [
+        "id"
+      ],
+      "onDelete": "no action",
+      "onUpdate": "no action",
+      "match": "simple",
+      "deferrable": false,
+      "initiallyDeferred": false
+    },
+    {
+      "name": "fk_person_father",
+      "kind": "f",
+      "table": "person",
+      "columns": [
+        "father_id"
+      ],
+      "refTable": "person",
+      "refColumns": [
+        "id"
+      ],
+      "onDelete": "no action",
+      "onUpdate": "no action",
+      "match": "simple",
+      "deferrable": false,
+      "initiallyDeferred": false
+    },
+    {
+      "name": "fk_person_spouse_of",
+      "kind": "f",
+      "table": "person",
+      "columns": [
+        "spouse_of_id"
+      ],
+      "refTable": "person",
+      "refColumns": [
+        "id"
+      ],
+      "onDelete": "no action",
+      "onUpdate": "no action",
+      "match": "simple",
+      "deferrable": false,
+      "initiallyDeferred": false
+    }
+  ],
+  "indexes": []
+}

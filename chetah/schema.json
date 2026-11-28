@@ -3,17 +3,20 @@
   "tables": {
     "person": {
       "$id": 1,
+      "model": "PersonRow",
       "columns": {
         "id": {"$id": 1, "type": "bigint", "primaryKey": true, "identity": true },
         "first_name": {"$id": 2, "type": "text", "nullable": false },
         "last_name": {"$id": 3, "type": "text", "nullable": false },
         "gender": {"$id": 4, "type": "text", "nullable": false },
         "mother_id": {"$id": 5, "type": "bigint", "nullable": true },
-        "father_id": {"$id": 6, "type": "bigint", "nullable": true }
+        "father_id": {"$id": 6, "type": "bigint", "nullable": true },
+        "spouse_of_id": {"$id": 7, "type": "bigint", "nullable": true }
       },
       "foreignKeys": [
         { "name": "fk_person_mother", "columns": ["mother_id"], "references": { "table": "person", "columns": ["id"] } },
-        { "name": "fk_person_father", "columns": ["father_id"], "references": { "table": "person", "columns": ["id"] } }
+        { "name": "fk_person_father", "columns": ["father_id"], "references": { "table": "person", "columns": ["id"] } },
+        { "name": "fk_person_spouse_of", "columns": ["spouse_of_id"], "references": { "table": "person", "columns": ["id"] } }
       ]
     }
   }
