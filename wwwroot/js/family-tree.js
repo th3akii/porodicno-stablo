@@ -201,10 +201,8 @@ function update(people, edit, activeKey) {
     .style("left", (d) => `${d.x}px`)
     .style("top", (d) => `${d.y}px`);
 
-  // Elbow connectors from the couple's midpoint to each child's top edge.
-  const midY = (l) => l.source.y + CARD_H + (LEVEL_H - CARD_H) / 2;
-  const pathOf = (l) => `M${l.source.x},${l.source.y + CARD_H / 2} V${midY(l)} H${l.target.x} V${l.target.y}`;
-  links.selectAll("path").data(root.links(), (l) => keyOf(l.target)).join(
+  const pathOf = (l) => `M${l.sx},${l.sy} V${l.ty - ROW_GAP} H${l.tx} V${l.ty}`;
+  links.selectAll("path").data(edges, (l) => l.key).join(
     (enter) => enter.append("path").attr("d", pathOf).style("opacity", 0)
       .call((s) => s.transition().delay((l) => l.depth * STAGGER).duration(DURATION).style("opacity", 1)),
     (upd) => upd.interrupt().call((s) => s.transition().duration(DURATION).ease(EASE).attr("d", pathOf).style("opacity", 1)),
