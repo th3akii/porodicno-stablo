@@ -140,6 +140,7 @@
         {
             "child" => "Dodaj dete",
             "spouse" => "Dodaj supružnika",
+            "parent" => "Dodaj roditelja",
             _ => "Dodaj prvu osobu",
         },
     };
@@ -149,13 +150,13 @@
         PanelKind.Login => "Unesi lozinku za uređivanje stabla.",
         PanelKind.Remove => $"{removeTarget?.FirstName} {removeTarget?.LastName}",
         _ => Related is { } r
-            ? $"{(slot?.Type == "child" ? "Roditelj" : "Supružnik osobe")}: {r.FirstName} {r.LastName}"
+            ? $"{slot?.Type switch { "child" => "Roditelj", "parent" => "Roditelj osobe", _ => "Supružnik osobe" }}: {r.FirstName} {r.LastName}"
             : "Stablo je prazno, počni od prve osobe.",
     };
 
     // Count is captured when the panel opens so the text doesn't change while it fades out after removal.
     string RemoveText => removeCount > 1
-        ? $"Biće trajno uklonjeno {removeCount} osoba: ova osoba, supružnik i svi potomci."
+        ? $"Biće trajno uklonjeno {removeCount} {(removeCount % 10 is >= 2 and <= 4 && removeCount % 100 is < 12 or > 14 ? "osobe" : "osoba")}: ova osoba i svi koji zavise od nje (supružnik, potomci i roditelji bez druge dece)."
         : "Osoba će biti trajno uklonjena.";
 
     protected override async Task OnInitializedAsync() => people = await Family.GetAllAsync();
@@ -278,7 +279,8 @@
             await Family.AddAsync(new NewPerson(
                 firstName, lastName, g,
                 slot.Type == "child" ? slot.RelatedId : null,
-                slot.Type == "spouse" ? slot.RelatedId : null));
+                slot.Type == "spouse" ? slot.RelatedId : null,
+                slot.Type == "parent" ? slot.RelatedId : null));
         }
         catch (ArgumentException)
         {

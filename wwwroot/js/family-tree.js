@@ -1,11 +1,12 @@
 // Drawing layer only. C# owns the data and calls familyTree.update(people, edit, activeKey);
 // every re-render is a keyed D3 join so cards, links and the viewport animate between states.
 const CARD_W = 214, CARD_H = 72, PAIR_GAP = 12, SIBLING_GAP = 40, LEVEL_H = 190;
+const ROW_GAP = (LEVEL_H - CARD_H) / 2; // space between a card row and the elbow of its connectors
 const STAGGER = 70, LEAVE_MS = 250;
 const DURATION = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 650;
 const EASE = d3.easeCubicOut;
 
-const SLOT_LABEL = { child: "Dodaj dete", spouse: "Dodaj supružnika", first: "Dodaj prvu osobu" };
+const SLOT_LABEL = { child: "Dodaj dete", spouse: "Dodaj supružnika", parent: "Dodaj roditelja", first: "Dodaj prvu osobu" };
 const PLUS_ICON = `<svg class="slot__plus" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`;
 const CLOSE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
 
@@ -13,7 +14,6 @@ let host, stage, links, zoom, dotnet, bounds, wasEdit;
 
 const initial = (s) => [...s][0]?.toUpperCase() ?? "";
 const slotKey = (s) => `${s.type}:${s.relatedId ?? ""}`;
-const keyOf = (d) => (d.data.slot ? slotKey(d.data.slot) : `p:${d.data.person.id}`);
 
 function init(hostId, dotnetRef) {
   dotnet = dotnetRef;
@@ -35,28 +35,134 @@ function init(hostId, dotnetRef) {
 function fit(animate) {
   if (!bounds) return;
   const { width, height } = host.getBoundingClientRect();
-  const k = Math.min(1, (width - 96) / bounds.w, (height - 96) / bounds.h);
+  // Room above for the title/edit badge, below for the legend.
+  const top = 110, bottom = 70, availH = height - top - bottom;
+  const k = Math.min(1, (width - 96) / bounds.w, availH / bounds.h);
   const t = d3.zoomIdentity
-    .translate((width - bounds.w * k) / 2 - bounds.x * k, (height - bounds.h * k) / 2)
+    .translate((width - bounds.w * k) / 2 - bounds.x * k, top + (availH - bounds.h * k) / 2 - bounds.y * k)
     .scale(k);
   const sel = d3.select(host);
   (animate ? sel.transition().duration(DURATION).ease(EASE) : sel).call(zoom.transform, t);
 }
 
-// Flat people -> nested tree. In edit mode every couple gets a trailing "add child" ghost leaf.
-function buildTree(people, edit) {
-  const spouses = new Map(people.filter((p) => p.spouseOfId != null).map((p) => [p.spouseOfId, p]));
-  const node = (person) => ({
-    person,
-    spouse: spouses.get(person.id),
+function inView(b) {
+  const t = d3.zoomTransform(host);
+  const { width, height } = host.getBoundingClientRect();
+  return t.applyX(b.x) >= 0 && t.applyX(b.x + b.w) <= width && t.applyY(b.y) >= 0 && t.applyY(b.y + b.h) <= height;
+}
+
+// People -> positioned cards and connectors.
+//
+// A unit is a couple: a primary (SpouseOfId null) plus an optional spouse. Every person can have parents, and a
+// parent is always a unit's primary, so the relations form a tree: units stack into generations (rows).
+// d3.tree lays out one derived hierarchy where each unit hangs under its primary's parent unit. A spouse's
+// parents are separate roots in the same row; invisible zero-width "pad" nodes put every root at its own depth
+// and d3's contour packing keeps rows from overlapping. Connectors to a spouse's parents are drawn separately.
+function computeLayout(people, edit) {
+  if (people.length === 0) {
+    const first = { key: "first:", slot: { type: "first", relatedId: null }, x: -CARD_W / 2, y: 0, depth: 0 };
+    return { items: edit ? [first] : [], edges: [] };
+  }
+
+  const byId = new Map(people.map((p) => [p.id, p]));
+  const spouseOf = new Map(people.filter((p) => p.spouseOfId != null).map((p) => [p.spouseOfId, p]));
+  const units = new Map(people.filter((p) => p.spouseOfId == null).map((p) => [p.id, { primary: p, spouse: spouseOf.get(p.id) }]));
+  const unitOf = (p) => units.get(p.spouseOfId ?? p.id);
+  const kids = (u) => people.filter((c) => c.parentId === u.primary.id);
+  const parentUnit = (p) => (p?.parentId != null && byId.has(p.parentId) ? unitOf(byId.get(p.parentId)) : null);
+
+  // Generation per unit, plus a left-to-right visit order: a unit's primary side before its spouse side.
+  const gen = new Map(), visit = new Map(), spouseSideKey = new Map();
+  const walk = (u, g) => {
+    if (gen.has(u)) return;
+    gen.set(u, g);
+    visit.set(u, visit.size);
+    const up = parentUnit(u.primary);
+    if (up) walk(up, g - 1);
+    spouseSideKey.set(u, visit.size - 0.5);
+    const sp = parentUnit(u.spouse);
+    if (sp) walk(sp, g - 1);
+    kids(u).forEach((c) => walk(unitOf(c), g + 1));
+  };
+  units.forEach((u) => walk(u, 0));
+  const base = Math.min(...gen.values());
+  const rowOf = (u) => gen.get(u) - base;
+
+  const wide = (u) => !!u.spouse || edit;
+  const unitNode = (u) => ({
+    unit: u,
+    gen: rowOf(u),
     children: [
-      ...people.filter((c) => c.parentId === person.id).map(node),
-      ...(edit ? [{ slot: { type: "child", relatedId: person.id } }] : []),
+      ...kids(u).filter((c) => c.spouseOfId == null).map((c) => unitNode(unitOf(c))),
+      ...(edit ? [{ slot: { type: "child", relatedId: u.primary.id }, gen: rowOf(u) + 1 }] : []),
     ],
   });
-  const root = people.find((p) => p.parentId == null && p.spouseOfId == null);
-  if (root) return node(root);
-  return edit ? { slot: { type: "first", relatedId: null } } : { children: [] };
+  const parentSlot = (person, g, children) => ({ slot: { type: "parent", relatedId: person.id }, gen: g, children });
+
+  const roots = [];
+  units.forEach((u) => {
+    if (u.primary.parentId == null) {
+      const n = unitNode(u);
+      const node = edit ? parentSlot(u.primary, n.gen - 1, [n]) : n;
+      roots.push({ order: visit.get(u), top: node.gen, node });
+    }
+    if (edit && u.spouse && u.spouse.parentId == null) {
+      const g = rowOf(u) - 1;
+      roots.push({ order: spouseSideKey.get(u), top: g, node: parentSlot(u.spouse, g, []) });
+    }
+  });
+  roots.sort((a, b) => a.order - b.order);
+
+  const topRow = Math.min(...roots.map((r) => r.top));
+  const padded = roots.map((r) => {
+    let n = r.node;
+    for (let i = r.top - topRow; i > 0; i--) n = { pad: true, children: [n] };
+    return n;
+  });
+
+  const width = (d) => (d.data.unit ? (wide(d.data.unit) ? CARD_W * 2 + PAIR_GAP : CARD_W) : d.data.slot ? CARD_W : 0);
+  const root = d3.hierarchy({ pad: true, children: padded });
+  d3.tree().nodeSize([1, LEVEL_H]).separation((a, b) => (width(a) + width(b)) / 2 + SIBLING_GAP)(root);
+
+  const items = [], center = new Map(), nodeOf = new Map();
+  root.each((d) => {
+    const n = d.data;
+    if (n.pad) return;
+    const left = d.x - width(d) / 2, y = n.gen * LEVEL_H, depth = n.gen - topRow;
+    if (n.slot) return items.push({ key: slotKey(n.slot), slot: n.slot, x: left, y, depth });
+    const u = n.unit;
+    center.set(u, { x: d.x, y });
+    items.push({ key: `p:${u.primary.id}`, person: u.primary, x: left, y, depth });
+    const spouseCard = { x: left + CARD_W + PAIR_GAP, y, depth, spouseCard: true };
+    if (u.spouse) items.push({ ...spouseCard, key: `p:${u.spouse.id}`, person: u.spouse });
+    else if (edit) items.push({ ...spouseCard, key: `spouse:${u.primary.id}`, slot: { type: "spouse", relatedId: u.primary.id } });
+  });
+
+  // Connectors: elbow from the parent (couple midpoint, or a slot's bottom edge) to the child card's top centre.
+  const at = new Map(items.map((i) => [i.key, i]));
+  const edges = [];
+  const connect = (from, to) => {
+    const ghost = !!(from.slot || to.slot);
+    edges.push({ key: to.key, ghost, depth: to.depth, sx: from.sx, sy: from.sy, tx: to.x + CARD_W / 2, ty: to.y });
+  };
+  const fromUnit = (u) => ({ sx: center.get(u).x, sy: center.get(u).y + CARD_H / 2 });
+  const fromSlot = (key) => { const s = at.get(key); return { slot: true, sx: s.x + CARD_W / 2, sy: s.y + CARD_H }; };
+
+  root.each((d) => {
+    const n = d.data, p = d.parent?.data;
+    if (n.pad || !p || p.pad) return;
+    const to = at.get(n.slot ? slotKey(n.slot) : `p:${n.unit.primary.id}`);
+    connect(p.slot ? fromSlot(slotKey(p.slot)) : fromUnit(p.unit), to);
+  });
+  units.forEach((u) => {
+    if (!u.spouse) return;
+    const to = at.get(`p:${u.spouse.id}`);
+    const up = parentUnit(u.spouse);
+    if (up) connect(fromUnit(up), to);
+    else if (edit) connect(fromSlot(`parent:${u.spouse.id}`), to);
+  });
+
+  return { items, edges };
 }
 
 function buildCard(el, d, byId) {
@@ -82,27 +188,7 @@ function buildCard(el, d, byId) {
 
 function update(people, edit, activeKey) {
   const byId = new Map(people.map((p) => [p.id, p]));
-  const data = buildTree(people, edit);
-  const root = d3.hierarchy(data);
-
-  const hasPair = (d) => d.data.person && (d.data.spouse || edit);
-  const nodeWidth = (d) => (hasPair(d) ? CARD_W * 2 + PAIR_GAP : CARD_W);
-  d3.tree()
-    .nodeSize([1, LEVEL_H])
-    .separation((a, b) => (nodeWidth(a) + nodeWidth(b)) / 2 + SIBLING_GAP)(root);
-
-  // One flat list of cards (people, spouses, add-slots), each keyed so D3 can move rather than recreate it.
-  const items = [];
-  root.each((d) => {
-    const left = d.x - nodeWidth(d) / 2;
-    const base = { x: left, y: d.y, depth: d.depth };
-    if (d.data.slot) return items.push({ ...base, key: slotKey(d.data.slot), slot: d.data.slot });
-    if (!d.data.person) return; // empty tree outside edit mode: nothing to draw
-    items.push({ ...base, key: `p:${d.data.person.id}`, person: d.data.person });
-    const spouseBase = { ...base, x: left + CARD_W + PAIR_GAP, spouseCard: true };
-    if (d.data.spouse) items.push({ ...spouseBase, key: `p:${d.data.spouse.id}`, person: d.data.spouse });
-    else if (edit) items.push({ ...spouseBase, key: `spouse:${d.data.person.id}`, slot: { type: "spouse", relatedId: d.data.person.id } });
-  });
+  const { items, edges } = computeLayout(people, edit);
 
   stage.selectAll(".card").data(items, (d) => d.key).join(
     (enter) => enter.append((d) => document.createElement(d.slot ? "button" : "div")).each(function (d) { buildCard(d3.select(this), d, byId); }),
@@ -120,16 +206,21 @@ function update(people, edit, activeKey) {
   const pathOf = (l) => `M${l.source.x},${l.source.y + CARD_H / 2} V${midY(l)} H${l.target.x} V${l.target.y}`;
   links.selectAll("path").data(root.links(), (l) => keyOf(l.target)).join(
     (enter) => enter.append("path").attr("d", pathOf).style("opacity", 0)
-      .call((s) => s.transition().delay((l) => l.target.depth * STAGGER).duration(DURATION).style("opacity", 1)),
+      .call((s) => s.transition().delay((l) => l.depth * STAGGER).duration(DURATION).style("opacity", 1)),
     (upd) => upd.interrupt().call((s) => s.transition().duration(DURATION).ease(EASE).attr("d", pathOf).style("opacity", 1)),
     (exit) => exit.transition().duration(LEAVE_MS).style("opacity", 0).remove(),
-  ).classed("is-ghost", (l) => !!l.target.data.slot);
+  ).classed("is-ghost", (l) => l.ghost);
 
   const x0 = d3.min(items, (d) => d.x) ?? 0;
   const x1 = d3.max(items, (d) => d.x + CARD_W) ?? CARD_W;
-  bounds = { x: x0, w: x1 - x0, h: root.height * LEVEL_H + CARD_H };
-  // Refit when edit mode flips (the ghost row changes the tree's size); never on add, so the user's pan/zoom stays.
+  const y0 = d3.min(items, (d) => d.y) ?? 0;
+  const y1 = d3.max(items, (d) => d.y + CARD_H) ?? CARD_H;
+  const wasInView = bounds && inView(bounds);
+  bounds = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  // Refit when edit mode flips (the ghost row changes the tree's size) or when growth pushes a fully
+  // visible tree out of view. Otherwise leave the user's pan/zoom alone.
   if (wasEdit !== edit) fit(wasEdit !== null);
+  else if (wasInView && !inView(bounds)) fit(true);
   wasEdit = edit;
 }
 

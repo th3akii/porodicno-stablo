@@ -204,10 +204,12 @@ main { height: 100%; }
     gap: 0.6rem;
     padding: 0;
     font: 500 0.85rem var(--font-ui);
-    color: var(--accent);
-    background: color-mix(in oklch, var(--accent-soft) 45%, transparent);
-    border: 1.5px dashed color-mix(in oklch, var(--accent) 55%, var(--line));
+    color: var(--ink-muted);
+    background: transparent;
+    border: 1.5px dashed var(--line);
     cursor: pointer;
+    transition: left 0.65s var(--ease), top 0.65s var(--ease), opacity 0.25s ease, transform 0.25s ease,
+        background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s;
 }
 
 .slot__plus {
@@ -216,19 +218,23 @@ main { height: 100%; }
     padding: 0.3rem;
     box-sizing: border-box;
     border-radius: 50%;
-    background: var(--accent);
-    stroke: var(--on-accent);
+    background: var(--surface);
+    stroke: var(--accent);
+    border: 1.5px solid color-mix(in oklab, var(--accent) 45%, var(--border));
     stroke-width: 2.4;
     stroke-linecap: round;
     fill: none;
-    transition: transform 0.35s var(--ease);
+    transition: transform 0.35s var(--ease), background-color 0.2s, stroke 0.2s;
 }
 
 .slot:hover, .slot.is-active {
+    color: var(--accent);
     background: var(--accent-soft);
     border-style: solid;
     border-color: var(--accent);
 }
+
+.slot:hover .slot__plus, .slot.is-active .slot__plus { background: var(--accent); stroke: var(--on-accent); }
 
 .slot:hover .slot__plus { transform: rotate(90deg); }
 .slot.is-active { box-shadow: 0 0 0 4px color-mix(in oklch, var(--accent) 18%, transparent); }
@@ -454,6 +460,8 @@ main { height: 100%; }
 
 /* Outside edit mode the buttons are hidden (and unfocusable). */
 .page:not(.page--edit) .person__remove { opacity: 0; visibility: hidden; }
+/* Invisible padding so the 22px button is a comfortable touch target. */
+.person__remove::after { content: ""; position: absolute; inset: -0.6rem; }
 
 .person.is-active { border-color: var(--danger); box-shadow: 0 0 0 4px color-mix(in oklab, var(--danger) 18%, transparent); }
 
@@ -479,4 +487,13 @@ main { height: 100%; }
 
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
+}
+
+/* Narrow screens: the centred edit badge would sit on top of the title, so it drops below it. */
+@media (max-width: 860px) {
+    .edit-badge { top: 5.4rem; left: 1.25rem; transform: translate(0, -0.75rem); }
+    .page--edit .edit-badge { transform: none; }
+    .page__title { top: 1.25rem; left: 1.25rem; }
+    .tree__fit { top: 1.25rem; right: 1.25rem; }
+    .legend { right: 1.25rem; }
 }

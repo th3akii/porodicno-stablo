@@ -9,17 +9,26 @@ public sealed class FamilyService(IPersonRepository repository)
 
     public Task<IReadOnlyList<Person>> GetAllAsync() => repository.GetAllAsync();
 
-    /// <summary>The person plus everyone who goes with them: their spouse and, recursively, their children's families.</summary>
+    /// <summary>
+    /// Everyone removed along with a person: their spouse and descendants. A removed spouse also takes their own
+    /// ancestors with them, as long as nobody else descends from those ancestors.
+    /// </summary>
     public static IReadOnlyList<Person> Subtree(IReadOnlyList<Person> all, int id)
     {
-        var removed = new List<Person>();
-        var pending = new Queue<int>([id]);
-        while (pending.TryDequeue(out var current))
+        var byId = all.ToDictionary(p => p.Id);
+        var removed = new HashSet<int>();
+        if (byId.TryGetValue(id, out var start)) Collect(start, start.SpouseOfId is not null);
+        return [.. all.Where(p => removed.Contains(p.Id))];
+
+        void Collect(Person person, bool withAncestors)
         {
-            removed.AddRange(all.Where(p => p.Id == current || p.SpouseOfId == current));
-            foreach (var child in all.Where(p => p.ParentId == current)) pending.Enqueue(child.Id);
+            if (!removed.Add(person.Id)) return;
+            foreach (var spouse in all.Where(p => p.SpouseOfId == person.Id)) Collect(spouse, true);
+            foreach (var child in all.Where(p => p.ParentId == person.Id)) Collect(child, false);
+            if (withAncestors && person.ParentId is { } parentId
+                && all.All(p => p.ParentId != parentId || removed.Contains(p.Id)))
+                Collect(byId[parentId], true);
         }
-        return removed;
     }
 
     /// <exception cref="ArgumentException">No such person.</exception>
@@ -42,10 +51,12 @@ public sealed class FamilyService(IPersonRepository repository)
         var all = await repository.GetAllAsync();
         var hasParent = person.ParentId is not null;
         var hasSpouse = person.SpouseOfId is not null;
+        var hasChild = person.ParentOfId is not null;
 
-        // The first person has no relation; everyone after is exactly a child or a spouse.
-        if (all.Count == 0 ? hasParent || hasSpouse : hasParent == hasSpouse)
-            throw new ArgumentException("A person must be a child or a spouse of an existing person.");
+        // The first person has no relation; everyone after is exactly a child, a spouse or a parent of one existing person.
+        var relations = new[] { hasParent, hasSpouse, hasChild }.Count(r => r);
+        if (all.Count == 0 ? relations != 0 : relations != 1)
+            throw new ArgumentException("A person must be a child, spouse or parent of an existing person.");
 
         if (hasParent && all.FirstOrDefault(p => p.Id == person.ParentId) is not { SpouseOfId: null })
             throw new ArgumentException("Children attach to the blood relative of a couple.");
@@ -53,6 +64,11 @@ public sealed class FamilyService(IPersonRepository repository)
         if (hasSpouse && (all.FirstOrDefault(p => p.Id == person.SpouseOfId) is not { SpouseOfId: null }
                           || all.Any(p => p.SpouseOfId == person.SpouseOfId)))
             throw new ArgumentException("That person already has a spouse.");
+
+        // Only a person with no parent can get one (spouses included), so nobody ever has more than two:
+        // a parent plus that parent's spouse.
+        if (hasChild && all.FirstOrDefault(p => p.Id == person.ParentOfId) is not { ParentId: null })
+            throw new ArgumentException("That person already has parents.");
 
         return await repository.AddAsync(person);
     }

@@ -45,7 +45,8 @@ public sealed class JsonPersonRepository(IWebHostEnvironment env) : IPersonRepos
             var all = await LoadAsync();
             var person = new Person(all.Count == 0 ? 1 : all.Max(p => p.Id) + 1,
                 input.FirstName, input.LastName, input.Gender, input.ParentId, input.SpouseOfId);
-            List<Person> next = [.. all, person];
+            // The new parent and the child's ParentId change in one write, so the file never holds half a link.
+            List<Person> next = [.. all.Select(p => p.Id == input.ParentOfId ? p with { ParentId = person.Id } : p), person];
             await SaveAsync(next);
             people = next; // only after the file write succeeded, so memory never runs ahead of disk
             return person;
