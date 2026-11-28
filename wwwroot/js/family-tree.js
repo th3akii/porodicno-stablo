@@ -5,7 +5,8 @@ const STAGGER = 70, LEAVE_MS = 250;
 const DURATION = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 650;
 const EASE = d3.easeCubicOut;
 
-const initials = (name) => name.split(" ").map((p) => p[0]).slice(0, 2).join("");
+const SLOT_LABEL = { child: "Dodaj dete", spouse: "Dodaj supružnika", first: "Dodaj prvu osobu" };
+const PLUS_ICON = `<svg class="slot__plus" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`;
 
 let host, stage, links, zoom, dotnet, bounds, wasEdit;
 
