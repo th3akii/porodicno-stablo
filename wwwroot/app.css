@@ -9,9 +9,13 @@
     --border: oklch(0.90 0.012 80);
     --accent: oklch(0.52 0.09 160);
     --accent-soft: oklch(0.94 0.03 160);
+    --on-accent: oklch(0.99 0.005 160);
+    --danger: oklch(0.52 0.15 25);
     --shadow: 0 1px 2px oklch(0.3 0.03 60 / 0.06), 0 6px 18px -8px oklch(0.3 0.03 60 / 0.14);
     --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Charter, Georgia, serif;
     --font-ui: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --on-gender: oklch(0.99 0.005 85);
 }
 
 [data-theme="dark"] {
@@ -24,8 +28,18 @@
     --border: oklch(0.32 0.015 65);
     --accent: oklch(0.76 0.10 160);
     --accent-soft: oklch(0.30 0.04 160);
+    --on-accent: oklch(0.2 0.02 160);
+    --danger: oklch(0.72 0.14 25);
     --shadow: 0 1px 2px oklch(0 0 0 / 0.3), 0 6px 18px -8px oklch(0 0 0 / 0.5);
+    --on-gender: oklch(0.2 0.02 60);
 }
+
+/* One hue per gender. Anything carrying data-gender (card, legend, form chip) picks these up. */
+[data-gender="male"]   { --g: oklch(0.55 0.13 245); --g-soft: oklch(0.94 0.035 245); }
+[data-gender="female"] { --g: oklch(0.57 0.16 5);   --g-soft: oklch(0.95 0.035 5); }
+
+[data-theme="dark"] [data-gender="male"]   { --g: oklch(0.74 0.11 245); --g-soft: oklch(0.30 0.05 245); }
+[data-theme="dark"] [data-gender="female"] { --g: oklch(0.76 0.12 5);   --g-soft: oklch(0.30 0.05 5); }
 
 html, body {
     height: 100%;
@@ -42,6 +56,20 @@ main { height: 100%; }
     height: 100vh;
     overflow: hidden;
 }
+
+/* Edit mode: a frame around the whole viewport, plus the badge below. */
+.page::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+    box-shadow: inset 0 0 0 3px var(--accent);
+    opacity: 0;
+    transition: opacity 0.5s var(--ease);
+}
+
+.page--edit::after { opacity: 1; }
 
 .page__title {
     position: absolute;
@@ -90,9 +118,9 @@ main { height: 100%; }
 
 #tree:active { cursor: grabbing; }
 
-.tree__stage { position: absolute; top: 0; left: 0; }
+.tree__stage { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
 
-.tree__links { position: absolute; overflow: visible; }
+.tree__links { position: absolute; width: 1px; height: 1px; overflow: visible; }
 
 .tree__links path {
     fill: none;
@@ -101,37 +129,61 @@ main { height: 100%; }
     stroke-linejoin: round;
 }
 
-.node { position: absolute; height: 72px; }
+.tree__links path.is-ghost { stroke-dasharray: 5 5; }
 
-.person {
+/* ---------- Cards ---------- */
+
+.card {
     position: absolute;
-    top: 0;
     width: 214px;
     height: 72px;
     box-sizing: border-box;
+    border-radius: 14px;
+    user-select: none;
+    transition: left 0.65s var(--ease), top 0.65s var(--ease), opacity 0.25s ease, transform 0.25s ease,
+        background-color 0.25s, border-color 0.25s, box-shadow 0.25s;
+    animation: card-in 0.6s var(--ease) backwards;
+    animation-delay: calc(var(--depth, 0) * 70ms);
+}
+
+@keyframes card-in {
+    from { opacity: 0; transform: translateY(10px) scale(0.96); }
+}
+
+.card.is-leaving { opacity: 0; transform: scale(0.96); pointer-events: none; }
+
+/* Spouses are joined by a short bar so the pair reads as one unit. */
+.card.is-spouse::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: -13px;
+    width: 12px;
+    border-top: 1.5px solid var(--line);
+}
+
+.person {
     display: grid;
     grid-template-columns: 2.25rem 1fr;
-    grid-template-areas: "mark name" "mark years";
+    grid-template-areas: "mark name";
+    align-items: center;
     column-gap: 0.7rem;
-    align-content: center;
     padding: 0 0.9rem;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 14px;
+    /* oklab, not oklch: oklch would interpolate hue through green between blue and the warm surface. */
+    background: color-mix(in oklab, var(--g-soft) 55%, var(--surface));
+    border: 1px solid color-mix(in oklab, var(--g) 30%, var(--border));
     box-shadow: var(--shadow);
-    user-select: none;
 }
 
 .person__mark {
     grid-area: mark;
-    align-self: center;
     display: grid;
     place-items: center;
     width: 2.25rem;
     height: 2.25rem;
     border-radius: 50%;
-    background: var(--accent-soft);
-    color: var(--accent);
+    background: var(--g);
+    color: var(--on-gender);
     font: 600 0.8rem var(--font-ui);
     letter-spacing: 0.02em;
 }
@@ -144,19 +196,239 @@ main { height: 100%; }
     text-overflow: ellipsis;
 }
 
-.person__years {
-    grid-area: years;
-    font-size: 0.75rem;
-    color: var(--ink-muted);
-    font-variant-numeric: tabular-nums;
+/* "Add here" slots: only present in edit mode, in the spot the next person would take. */
+.slot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    padding: 0;
+    font: 500 0.85rem var(--font-ui);
+    color: var(--accent);
+    background: color-mix(in oklch, var(--accent-soft) 45%, transparent);
+    border: 1.5px dashed color-mix(in oklch, var(--accent) 55%, var(--line));
+    cursor: pointer;
 }
 
-/* Spouses are joined by a short bar so the pair reads as one unit. */
-.person + .person::before {
-    content: "";
+.slot__plus {
+    width: 1.5rem;
+    height: 1.5rem;
+    padding: 0.3rem;
+    box-sizing: border-box;
+    border-radius: 50%;
+    background: var(--accent);
+    stroke: var(--on-accent);
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    fill: none;
+    transition: transform 0.35s var(--ease);
+}
+
+.slot:hover, .slot.is-active {
+    background: var(--accent-soft);
+    border-style: solid;
+    border-color: var(--accent);
+}
+
+.slot:hover .slot__plus { transform: rotate(90deg); }
+.slot.is-active { box-shadow: 0 0 0 4px color-mix(in oklch, var(--accent) 18%, transparent); }
+.slot:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* ---------- Chrome: edit badge, lock, legend ---------- */
+
+.edit-badge {
     position: absolute;
-    top: 50%;
-    left: -13px;
-    width: 12px;
-    border-top: 1.5px solid var(--line);
+    z-index: 5;
+    top: 1.6rem;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.35rem 0.4rem 0.35rem 0.9rem;
+    font: 600 0.8rem var(--font-ui);
+    color: var(--accent);
+    background: var(--surface);
+    border: 1.5px solid var(--accent);
+    border-radius: 999px;
+    box-shadow: var(--shadow);
+    opacity: 0;
+    transform: translate(-50%, -0.75rem);
+    transition: opacity 0.4s var(--ease), transform 0.5s var(--ease);
+}
+
+.page--edit .edit-badge { opacity: 1; transform: translate(-50%, 0); }
+
+.edit-badge svg, .lock svg, .panel__close svg {
+    width: 1rem;
+    height: 1rem;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    fill: none;
+}
+
+.edit-badge button {
+    padding: 0.35rem 0.8rem;
+    font: 600 0.78rem var(--font-ui);
+    color: var(--on-accent);
+    background: var(--accent);
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.edit-badge button:focus-visible, .lock:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.lock {
+    position: absolute;
+    z-index: 2;
+    left: 1.25rem;
+    bottom: 1.25rem;
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    color: var(--ink-muted);
+    background: transparent;
+    border: 0;
+    border-radius: 50%;
+    opacity: 0.55;
+    cursor: pointer;
+    transition: opacity 0.2s, color 0.2s, background-color 0.2s;
+}
+
+.lock:hover { opacity: 1; color: var(--ink); background: var(--surface); }
+.page--edit .lock { opacity: 0; pointer-events: none; }
+
+.legend {
+    position: absolute;
+    z-index: 2;
+    right: 2.5rem;
+    bottom: 1.5rem;
+    display: flex;
+    gap: 1.1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.75rem;
+    color: var(--ink-muted);
+    pointer-events: none;
+}
+
+.legend li { display: flex; align-items: center; gap: 0.4rem; }
+
+.legend li::before, .gender__dot {
+    content: "";
+    width: 0.65rem;
+    height: 0.65rem;
+    border-radius: 50%;
+    background: var(--g);
+}
+
+.gender__dot { display: inline-block; }
+
+/* ---------- Side panel (sign-in and add-person) ---------- */
+
+.panel {
+    position: absolute;
+    z-index: 5;
+    top: 5rem;
+    right: 1.25rem;
+    box-sizing: border-box;
+    width: min(23rem, calc(100vw - 2.5rem));
+    max-height: calc(100vh - 6.5rem);
+    overflow: auto;
+    padding: 1.25rem 1.25rem 1.4rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    opacity: 0;
+    transform: translateX(1.5rem);
+    transition: opacity 0.35s var(--ease), transform 0.5s var(--ease);
+}
+
+.panel.is-open { opacity: 1; transform: none; }
+
+.panel__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1.1rem; }
+.panel__title { margin: 0; font: 500 1.25rem/1.2 var(--font-display); }
+.panel__hint { margin: 0.3rem 0 0; font-size: 0.8rem; color: var(--ink-muted); }
+
+.panel__close {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    color: var(--ink-muted);
+    background: transparent;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+}
+
+.panel__close:hover { color: var(--ink); background: var(--bg); }
+.panel__close:focus-visible { outline: 2px solid var(--accent); }
+
+.field { display: block; min-width: 0; margin: 0 0 1rem; padding: 0; border: 0; }
+.field > span, .field > legend { display: block; margin-bottom: 0.35rem; padding: 0; font-size: 0.78rem; font-weight: 600; }
+
+.field input[type="text"], .field input[type="password"] {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.6rem 0.75rem;
+    font: 0.95rem var(--font-ui);
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.field input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklch, var(--accent) 20%, transparent); }
+
+.genders { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }
+
+.gender {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.55rem 0.4rem;
+    font-size: 0.85rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background-color 0.2s, border-color 0.2s;
+}
+
+.gender input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.gender:hover { border-color: var(--g); }
+.gender:has(input:checked) { background: var(--g-soft); border-color: var(--g); font-weight: 600; }
+.gender:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.panel__error { margin: -0.4rem 0 1rem; font-size: 0.8rem; color: var(--danger); }
+
+.panel__submit {
+    width: 100%;
+    padding: 0.7rem 1rem;
+    font: 600 0.9rem var(--font-ui);
+    color: var(--on-accent);
+    background: var(--accent);
+    border: 0;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: filter 0.15s;
+}
+
+.panel__submit:hover { filter: brightness(1.08); }
+.panel__submit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
 }

@@ -1,3 +1,4 @@
+using PorodicnoStablo.Services;
 using PorodicnoStablo.Components;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -5,6 +6,9 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+
+builder.Services.AddSingleton<IPersonRepository, JsonPersonRepository>();
+builder.Services.AddSingleton<FamilyService>();
 
 var app = builder.Build();
 

@@ -1,9 +1,234 @@
 @page "/"
+@rendermode @(new InteractiveServerRenderMode(prerender: false))
+@implements IDisposable
+@using PorodicnoStablo.Models
+@using PorodicnoStablo.Services
+@inject FamilyService Family
+@inject IJSRuntime JS
+@inject IConfiguration Config
 
 <PageTitle>Porodično stablo</PageTitle>
 
-<div class="page">
+<div class="page @(isAdmin ? "page--edit" : "")">
     <h1 class="page__title">Porodično stablo<small>Porodica</small></h1>
+
+    <div class="edit-badge" inert="@(!isAdmin)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM14 6l4 4" /></svg>
+        <span>Način uređivanja</span>
+        <button type="button" @onclick="ExitAdmin">Izađi</button>
+    </div>
+
     <button id="tree-fit" class="tree__fit" type="button">Prikaži sve</button>
-    <div id="tree" role="img" aria-label="Porodično stablo porodice"></div>
+    <div id="tree" role="group" aria-label="Porodično stablo porodice"></div>
+
+    <ul class="legend" aria-label="Boje pola">
+        @foreach (var g in Genders)
+        {
+            <li data-gender="@Key(g)">@Label(g)</li>
+        }
+    </ul>
+
+    <button class="lock" type="button" aria-label="Administracija" title="Administracija" inert="@isAdmin" @onclick="OpenLogin">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+    </button>
+
+    <aside id="panel" class="panel @(panelOpen ? "is-open" : "")" inert="@(!panelOpen)" aria-labelledby="panel-title" @onkeydown="OnPanelKey">
+        <div class="panel__head">
+            <div>
+                <h2 id="panel-title" class="panel__title">@Title</h2>
+                <p class="panel__hint">@Hint</p>
+            </div>
+            <button type="button" class="panel__close" aria-label="Zatvori" @onclick="ClosePanel">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
+        </div>
+
+        @if (kind == PanelKind.Login)
+        {
+            <form @onsubmit="SubmitLogin">
+                <label class="field">
+                    <span>Lozinka</span>
+                    <input type="password" autocomplete="off" @bind="password" @bind:event="oninput" />
+                </label>
+                @if (error is not null) { <p class="panel__error" role="alert">@error</p> }
+                <button type="submit" class="panel__submit">Uđi u uređivanje</button>
+            </form>
+        }
+        else
+        {
+            <form @onsubmit="SubmitAdd">
+                <label class="field">
+                    <span>Ime</span>
+                    <input type="text" maxlength="40" autocomplete="off" @bind="firstName" @bind:event="oninput" />
+                </label>
+                <label class="field">
+                    <span>Prezime</span>
+                    <input type="text" maxlength="40" autocomplete="off" @bind="lastName" @bind:event="oninput" />
+                </label>
+                <fieldset class="field">
+                    <legend>Pol</legend>
+                    <div class="genders">
+                        @foreach (var g in Genders)
+                        {
+                            var value = g;
+                            <label class="gender" data-gender="@Key(g)">
+                                <input type="radio" name="gender" checked="@(gender == value)" @onchange="@(() => { gender = value; })" />
+                                <span class="gender__dot"></span>@Label(g)
+                            </label>
+                        }
+                    </div>
+                </fieldset>
+                @if (error is not null) { <p class="panel__error" role="alert">@error</p> }
+                <button type="submit" class="panel__submit">Dodaj osobu</button>
+            </form>
+        }
+    </aside>
 </div>
+
+@code {
+    enum PanelKind { Login, Add }
+
+    record SlotRef(string Type, int? RelatedId);
+
+    static readonly Gender[] Genders = Enum.GetValues<Gender>();
+
+    IReadOnlyList<Person> people = [];
+    DotNetObjectReference<Home>? self;
+    bool isAdmin, panelOpen, focusPanel;
+    PanelKind kind;
+    SlotRef? slot;
+    string password = "", firstName = "", lastName = "";
+    Gender? gender;
+    string? error;
+
+    static string Key(Gender g) => g.ToString().ToLowerInvariant();
+
+    static string Label(Gender g) => g switch
+    {
+        Gender.Male => "Muški",
+        _ => "Ženski",
+    };
+
+    // Highlights the slot being filled while its panel is open.
+    string? ActiveKey => panelOpen && kind == PanelKind.Add && slot is not null ? $"{slot.Type}:{slot.RelatedId}" : null;
+
+    Person? Related => slot?.RelatedId is { } id ? people.FirstOrDefault(p => p.Id == id) : null;
+
+    string Title => kind == PanelKind.Login ? "Administracija" : slot?.Type switch
+    {
+        "child" => "Dodaj dete",
+        "spouse" => "Dodaj supružnika",
+        _ => "Dodaj prvu osobu",
+    };
+
+    string Hint => kind == PanelKind.Login
+        ? "Unesi lozinku za uređivanje stabla."
+        : Related is { } r
+            ? $"{(slot?.Type == "child" ? "Roditelj" : "Supružnik osobe")}: {r.FirstName} {r.LastName}"
+            : "Stablo je prazno, počni od prve osobe.";
+
+    protected override async Task OnInitializedAsync() => people = await Family.GetAllAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            self = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("familyTree.init", "tree", self);
+            await RefreshTree();
+        }
+        if (focusPanel)
+        {
+            focusPanel = false;
+            await JS.InvokeVoidAsync("familyTree.focusFirst", "#panel");
+        }
+    }
+
+    ValueTask RefreshTree() => JS.InvokeVoidAsync("familyTree.update", people, isAdmin, ActiveKey);
+
+    void OpenLogin()
+    {
+        kind = PanelKind.Login;
+        password = "";
+        error = null;
+        panelOpen = true;
+        focusPanel = true;
+    }
+
+    async Task SubmitLogin()
+    {
+        if (password != Config["Admin:Password"])
+        {
+            error = "Pogrešna lozinka. Pokušaj ponovo.";
+            password = "";
+            focusPanel = true;
+            return;
+        }
+        isAdmin = true;
+        panelOpen = false;
+        error = null;
+        await RefreshTree();
+    }
+
+    async Task ExitAdmin()
+    {
+        isAdmin = false;
+        panelOpen = false;
+        await RefreshTree();
+    }
+
+    // Called from the tree when an add-slot is clicked. The admin check is repeated here because JS callbacks are client-controlled.
+    [JSInvokable]
+    public Task OnSlot(string type, int? relatedId) => InvokeAsync(async () =>
+    {
+        if (!isAdmin) return;
+        slot = new SlotRef(type, relatedId);
+        kind = PanelKind.Add;
+        firstName = lastName = "";
+        gender = null;
+        error = null;
+        panelOpen = true;
+        focusPanel = true;
+        StateHasChanged();
+        await RefreshTree();
+    });
+
+    async Task ClosePanel()
+    {
+        panelOpen = false;
+        await RefreshTree();
+    }
+
+    async Task OnPanelKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") await ClosePanel();
+    }
+
+    async Task SubmitAdd()
+    {
+        if (!isAdmin || slot is null) return;
+        if (string.IsNullOrWhiteSpace(firstName)) { error = "Unesi ime."; return; }
+        if (string.IsNullOrWhiteSpace(lastName)) { error = "Unesi prezime."; return; }
+        if (gender is not { } g) { error = "Odaberi pol."; return; }
+
+        try
+        {
+            await Family.AddAsync(new NewPerson(
+                firstName, lastName, g,
+                slot.Type == "child" ? slot.RelatedId : null,
+                slot.Type == "spouse" ? slot.RelatedId : null));
+        }
+        catch (ArgumentException)
+        {
+            error = "Osobu nije moguće dodati na to mjesto.";
+            return;
+        }
+
+        people = await Family.GetAllAsync();
+        panelOpen = false;
+        error = null;
+        await RefreshTree();
+    }
+
+    public void Dispose() => self?.Dispose();
+}

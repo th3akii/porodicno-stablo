@@ -483,3 +483,6 @@ $RECYCLE.BIN/
 
 # Serena
 .serena/
+
+# Runtime data store (swap for the database later)
+App_Data/
