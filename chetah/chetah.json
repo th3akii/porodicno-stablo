@@ -1,0 +1,12 @@
+{
+  "$schema": "./chetah.config.schema.json",
+  "provider": "sqlite",
+  "schema": "schema.json",
+  "migrations": "migrations",
+  "connectionEnv": "CHETAH_CONNECTION_STRING",
+  "generate": {
+    "out": "Generated",
+    "namespace": "Chetah.Generated",
+    "layout": "split"
+  }
+}

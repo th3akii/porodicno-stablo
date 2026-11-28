@@ -486,3 +486,8 @@ $RECYCLE.BIN/
 
 # Runtime data store (swap for the database later)
 App_Data/
+
+# Private SQLite data
+*.db
+*.db-shm
+*.db-wal

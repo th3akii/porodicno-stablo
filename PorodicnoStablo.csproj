@@ -7,4 +7,8 @@
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
   </PropertyGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Chetah.Sqlite" Version="0.1.0-local.202611281217" />
+  </ItemGroup>
+
 </Project>

@@ -1,0 +1,36 @@
+{
+  "entries": [
+    {
+      "id": "20261128171526_create_person_plus_2",
+      "slug": "create_person_plus_2",
+      "hash": "0d992818be0f609e744891c0dfd4012cffa88b5790784a6b8c466202ce867b43",
+      "statements": 3,
+      "operations": [
+        {
+          "kind": "create_table",
+          "table": "person",
+          "column": null,
+          "destructive": false,
+          "statement": "CREATE TABLE \"person\" (\n    \"id\" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,\n    \"first_name\" TEXT NOT NULL,\n    \"last_name\" TEXT NOT NULL,\n    \"gender\" TEXT NOT NULL,\n    \"mother_id\" INTEGER,\n    \"father_id\" INTEGER,\n    CONSTRAINT \"fk_person_mother\" FOREIGN KEY (\"mother_id\") REFERENCES \"person\" (\"id\"),\n    CONSTRAINT \"fk_person_father\" FOREIGN KEY (\"father_id\") REFERENCES \"person\" (\"id\")\n)",
+          "name": null
+        },
+        {
+          "kind": "add_constraint",
+          "table": "person",
+          "column": "mother_id",
+          "destructive": false,
+          "statement": "-- \"person\": add foreign key \"fk_person_mother\" (\"mother_id\") (part of the table's own CREATE/DROP)",
+          "name": null
+        },
+        {
+          "kind": "add_constraint",
+          "table": "person",
+          "column": "father_id",
+          "destructive": false,
+          "statement": "-- \"person\": add foreign key \"fk_person_father\" (\"father_id\") (part of the table's own CREATE/DROP)",
+          "name": null
+        }
+      ]
+    }
+  ]
+}
