@@ -197,7 +197,7 @@ function update(people, edit, activeKey) {
 
   stage.selectAll(".card").data(items, (d) => d.key).join(
     (enter) => enter.append((d) => document.createElement(d.slot ? "button" : "div")).each(function (d) { buildCard(d3.select(this), d, byId); }),
-    (upd) => upd.interrupt().classed("is-leaving", false),
+    (upd) => upd.interrupt().classed("is-leaving", false).each(function (d) { this.replaceChildren(); buildCard(d3.select(this), d, byId); }),
     (exit) => exit.classed("is-leaving", true).transition().duration(LEAVE_MS).remove(),
   )
     .classed("is-spouse", (d) => !!d.spouseCard)
