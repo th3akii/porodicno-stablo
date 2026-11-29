@@ -123,17 +123,35 @@ function computeLayout(people, edit) {
   });
 
   const width = (d) => (d.data.unit ? (wide(d.data.unit) ? CARD_W * 2 + PAIR_GAP : CARD_W) : d.data.slot ? CARD_W : 0);
+  // When both partners have parents, anchor the couple at its left edge: the primary's parents then sit up-left and
+  // the spouse's up-right, so the two lines curve away from each other instead of both leaning the same way.
+  const anchoredLeft = (d) => !!(d.data.unit?.spouse && hasParents(d.data.unit.spouse));
+  const leftExt = (d) => (anchoredLeft(d) ? 0 : width(d) / 2);
+  const rightExt = (d) => width(d) - leftExt(d);
+  // d3 doesn't promise which argument is the left node, so find out from the order under the common ancestor.
+  const isLeftOf = (a, b) => {
+    while (a.parent !== b.parent) { a = a.parent; b = b.parent; }
+    return a.parent.children.indexOf(a) < a.parent.children.indexOf(b);
+  };
   const root = d3.hierarchy({ pad: true, children: padded });
-  d3.tree().nodeSize([1, LEVEL_H]).separation((a, b) => (width(a) + width(b)) / 2 + SIBLING_GAP)(root);
+  d3.tree().nodeSize([1, LEVEL_H]).separation((a, b) => {
+    const [l, r] = isLeftOf(a, b) ? [a, b] : [b, a];
+    return rightExt(l) + leftExt(r) + SIBLING_GAP;
+  })(root);
+  // d3 centred the children under the anchor; move them back under the couple's midpoint.
+  // shortcut: this shift isn't re-packed, so a wide neighbouring subtree could overlap; re-run layout per subtree if seen.
+  root.each((d) => {
+    if (anchoredLeft(d)) d.children?.forEach((c) => c.each((x) => { x.x += width(d) / 2; }));
+  });
 
   const items = [], center = new Map(), nodeOf = new Map();
   root.each((d) => {
     const n = d.data;
     if (n.pad) return;
-    const left = d.x - width(d) / 2, y = n.gen * LEVEL_H, depth = n.gen - topRow;
+    const left = d.x - leftExt(d), y = n.gen * LEVEL_H, depth = n.gen - topRow;
     if (n.slot) return items.push({ key: slotKey(n.slot), slot: n.slot, x: left, y, depth });
     const u = n.unit;
-    center.set(u, { x: d.x, y });
+    center.set(u, { x: left + width(d) / 2, y });
     items.push({ key: `p:${u.primary.id}`, person: u.primary, x: left, y, depth });
     const spouseCard = { x: left + CARD_W + PAIR_GAP, y, depth, spouseCard: true };
     if (u.spouse) items.push({ ...spouseCard, key: `p:${u.spouse.id}`, person: u.spouse });
