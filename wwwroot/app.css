@@ -157,8 +157,8 @@ main { height: 100%; }
     content: "";
     position: absolute;
     top: 50%;
-    left: -13px;
-    width: 12px;
+    left: calc(-1px - var(--pair-gap, 12px));
+    width: var(--pair-gap, 12px);
     border-top: 1.5px solid var(--line);
 }
 

@@ -1,6 +1,6 @@
 // Drawing layer only. C# owns the data and calls familyTree.update(people, edit, activeKey);
 // every re-render is a keyed D3 join so cards, links and the viewport animate between states.
-const CARD_W = 214, CARD_H = 72, PAIR_GAP = 12, SIBLING_GAP = 40, LEVEL_H = 190;
+const CARD_W = 214, CARD_H = 72, PAIR_GAP = 12, EDIT_PAIR_GAP = 40, SIBLING_GAP = 40, LEVEL_H = 190;
 const ROW_GAP = (LEVEL_H - CARD_H) / 2; // space between a card row and the elbow of its connectors
 const STAGGER = 70, LEAVE_MS = 250;
 const DURATION = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 650;
@@ -91,14 +91,17 @@ function computeLayout(people, edit) {
   const rowOf = (u) => gen.get(u) - base;
 
   const wide = (u) => !!u.spouse || edit;
-  const unitNode = (u) => ({
-    unit: u,
-    gen: rowOf(u),
-    children: [
-      ...kids(u).filter((c) => c.spouseOfId == null).map((c) => unitNode(unitOf(c))),
-      ...(edit ? [{ slot: { type: "child", relatedId: u.primary.id }, gen: rowOf(u) + 1 }] : []),
-    ],
-  });
+  // Edit mode draws more lines out of the couple's midpoint, so give them room between the partners.
+  const pairGap = edit ? EDIT_PAIR_GAP : PAIR_GAP;
+  const unitNode = (u) => {
+    const children = kids(u).filter((c) => c.spouseOfId == null).map((c) => unitNode(unitOf(c)));
+    const slot = { slot: { type: "child", relatedId: u.primary.id }, gen: rowOf(u) + 1 };
+    // The add-child slot rides beside the first child, away from that child's spouse (and the spouse's parents),
+    // instead of being a sibling that d3 would centre the parents over.
+    if (edit && children.length) children[0].rider = slot;
+    else if (edit) children.push(slot);
+    return { unit: u, gen: rowOf(u), children };
+  };
   const parentSlot = (person, g, children) => ({ slot: { type: "parent", relatedId: person.id }, gen: g, children });
 
   const roots = [];
@@ -122,12 +125,13 @@ function computeLayout(people, edit) {
     return n;
   });
 
-  const width = (d) => (d.data.unit ? (wide(d.data.unit) ? CARD_W * 2 + PAIR_GAP : CARD_W) : d.data.slot ? CARD_W : 0);
-  // When both partners have parents, anchor the couple at its left edge: the primary's parents then sit up-left and
-  // the spouse's up-right, so the two lines curve away from each other instead of both leaning the same way.
-  const anchoredLeft = (d) => !!(d.data.unit?.spouse && hasParents(d.data.unit.spouse));
-  const leftExt = (d) => (anchoredLeft(d) ? 0 : width(d) / 2);
-  const rightExt = (d) => width(d) - leftExt(d);
+  const width = (d) => (d.data.unit ? (wide(d.data.unit) ? CARD_W * 2 + pairGap : CARD_W) : d.data.slot ? CARD_W : 0);
+  // When both partners have parents (or, in edit mode, a parent slot), anchor the couple at its left edge: the
+  // primary's parents then sit up-left and the spouse's up-right, so their lines go to opposite sides.
+  const anchoredLeft = (d) => !!(d.data.unit?.spouse && (edit || hasParents(d.data.unit.spouse)));
+  const cardLeftExt = (d) => (anchoredLeft(d) ? 0 : width(d) / 2);
+  const leftExt = (d) => cardLeftExt(d) + (d.data.rider ? CARD_W + SIBLING_GAP : 0);
+  const rightExt = (d) => width(d) - cardLeftExt(d);
   // d3 doesn't promise which argument is the left node, so find out from the order under the common ancestor.
   const isLeftOf = (a, b) => {
     while (a.parent !== b.parent) { a = a.parent; b = b.parent; }
@@ -148,12 +152,13 @@ function computeLayout(people, edit) {
   root.each((d) => {
     const n = d.data;
     if (n.pad) return;
-    const left = d.x - leftExt(d), y = n.gen * LEVEL_H, depth = n.gen - topRow;
+    const left = d.x - cardLeftExt(d), y = n.gen * LEVEL_H, depth = n.gen - topRow;
+    if (n.rider) items.push({ key: slotKey(n.rider.slot), slot: n.rider.slot, x: left - SIBLING_GAP - CARD_W, y, depth });
     if (n.slot) return items.push({ key: slotKey(n.slot), slot: n.slot, x: left, y, depth });
     const u = n.unit;
     center.set(u, { x: left + width(d) / 2, y });
     items.push({ key: `p:${u.primary.id}`, person: u.primary, x: left, y, depth });
-    const spouseCard = { x: left + CARD_W + PAIR_GAP, y, depth, spouseCard: true };
+    const spouseCard = { x: left + CARD_W + pairGap, y, depth, spouseCard: true };
     if (u.spouse) items.push({ ...spouseCard, key: `p:${u.spouse.id}`, person: u.spouse });
     else if (edit) items.push({ ...spouseCard, key: `spouse:${u.primary.id}`, slot: { type: "spouse", relatedId: u.primary.id } });
   });
@@ -173,6 +178,7 @@ function computeLayout(people, edit) {
     if (n.pad || !p || p.pad) return;
     const to = at.get(n.slot ? slotKey(n.slot) : `p:${n.unit.primary.id}`);
     connect(p.slot ? fromSlot(slotKey(p.slot)) : fromUnit(p.unit), to);
+    if (n.rider) connect(fromUnit(p.unit), at.get(slotKey(n.rider.slot)));
   });
   units.forEach((u) => {
     if (!u.spouse) return;
@@ -219,6 +225,7 @@ function update(people, edit, activeKey) {
     (exit) => exit.classed("is-leaving", true).transition().duration(LEAVE_MS).remove(),
   )
     .classed("is-spouse", (d) => !!d.spouseCard)
+    .style("--pair-gap", `${edit ? EDIT_PAIR_GAP : PAIR_GAP}px`)
     .classed("is-active", (d) => d.key === activeKey)
     .style("--depth", (d) => d.depth)
     .style("left", (d) => `${d.x}px`)
