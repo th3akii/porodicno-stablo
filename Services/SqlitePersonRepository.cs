@@ -24,14 +24,22 @@ public sealed class SqlitePersonRepository(SqliteDb db) : IPersonRepository
         finally { gate.Release(); }
     }
 
-    public async Task UpdateAsync(PersonRow person)
+    public async Task<PersonRow> UpdateAsync(PersonRow person)
     {
         await gate.WaitAsync();
         try
         {
-            await using var tx = await db.BeginTransactionAsync();
-            await SaveAsync(tx, [person]);
-            await tx.CommitAsync();
+            var id = person.Id;
+            return await db.Update<PersonRow>()
+                .Set(r => r.FirstName, person.FirstName)
+                .Set(r => r.LastName, person.LastName)
+                .Set(r => r.Gender, person.Gender)
+                .Set(r => r.MotherId, person.MotherId)
+                .Set(r => r.FatherId, person.FatherId)
+                .Set(r => r.SpouseOfId, person.SpouseOfId)
+                .Where(r => r.Id == id)
+                .ReturningAll()
+                .SingleAsync();
         }
         finally { gate.Release(); }
     }

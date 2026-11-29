@@ -121,7 +121,7 @@ public sealed class FamilyService(IPersonRepository repository)
         parent.Gender == Female ? row with { MotherId = parent.Id } : row with { FatherId = parent.Id };
 
     /// <exception cref="ArgumentException">No such person, or the details are invalid.</exception>
-    public async Task UpdateAsync(long id, string firstName, string lastName, Gender gender)
+    public async Task<PersonRow> UpdateAsync(long id, string firstName, string lastName, Gender gender)
     {
         firstName = firstName.Trim();
         lastName = lastName.Trim();
@@ -132,7 +132,7 @@ public sealed class FamilyService(IPersonRepository repository)
         var value = gender.ToString();
         if (all.Any(p => (p.MotherId == id && value != Female) || (p.FatherId == id && value != Male)))
             throw new ArgumentException("A mother must be female and a father male.");
-        await repository.UpdateAsync(existing with { FirstName = firstName, LastName = lastName, Gender = value });
+        return await repository.UpdateAsync(existing with { FirstName = firstName, LastName = lastName, Gender = value });
     }
 
     // A couple's children take the female partner as mother and the male one as father; a lone parent fills their own slot.

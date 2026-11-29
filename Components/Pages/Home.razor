@@ -299,14 +299,15 @@
     {
         if (!isAdmin || editTarget is null || !FormValid()) return;
 
-        try { await Family.UpdateAsync(editTarget.Id, firstName, lastName, gender!.Value); }
+        PersonRow updated;
+        try { updated = await Family.UpdateAsync(editTarget.Id, firstName, lastName, gender!.Value); }
         catch (ArgumentException)
         {
             error = "Osobu nije moguće izmeniti.";
             return;
         }
 
-        people = await Family.GetAllAsync();
+        people = [.. people.Select(p => p.Id == updated.Id ? updated : p)];
         panelOpen = false;
         error = null;
         await RefreshTree();

@@ -10,7 +10,7 @@ public interface IPersonRepository
     Task<PersonRow> AddAsync(PersonRow person);
 
     /// <summary>Replaces the stored person that has the same Id.</summary>
-    Task UpdateAsync(PersonRow person);
+    Task<PersonRow> UpdateAsync(PersonRow person);
 
     /// <summary>Saves the relatives, then deletes the person, in one write.</summary>
     Task RemoveAsync(long id, IReadOnlyList<PersonRow> updated);
