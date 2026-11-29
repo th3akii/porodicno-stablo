@@ -307,7 +307,7 @@
             return;
         }
 
-        people = [.. people.Select(p => p.Id == updated.Id ? updated : p)];
+        people = people.Select(p => p.Id == updated.Id ? updated : p).ToList();
         panelOpen = false;
         error = null;
         await RefreshTree();

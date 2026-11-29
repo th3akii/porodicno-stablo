@@ -4,10 +4,17 @@ using Chetah.Sqlite;
 
 namespace PorodicnoStablo.Services;
 
-public sealed class SqlitePersonRepository(SqliteDb db) : IPersonRepository
+public sealed class SqlitePersonRepository : IPersonRepository
 {
+    private readonly SqliteDb db;
+
     // Writes are read-modify-write in the service, so they are serialized.
-    private readonly SemaphoreSlim gate = new(1, 1);
+    private readonly SemaphoreSlim gate = new SemaphoreSlim(1, 1);
+
+    public SqlitePersonRepository(SqliteDb db)
+    {
+        this.db = db;
+    }
 
     public async Task<IReadOnlyList<PersonRow>> GetAllAsync() => await db.Select<PersonRow>().OrderBy(r => r.Id).ToListAsync();
 

@@ -5,8 +5,15 @@ namespace PorodicnoStablo.Services;
 
 // Tree rules live here, not in the repository: a mother is female, a father is male, a person has at most one
 // spouse, and the couple's children keep both parents.
-public sealed class FamilyService(IPersonRepository repository)
+public sealed class FamilyService
 {
+    private readonly IPersonRepository repository;
+
+    public FamilyService(IPersonRepository repository)
+    {
+        this.repository = repository;
+    }
+
     private const int MaxNameLength = 40;
     private static readonly string Female = nameof(Gender.Female), Male = nameof(Gender.Male);
 
@@ -31,7 +38,7 @@ public sealed class FamilyService(IPersonRepository repository)
                 SpouseOfId = p.SpouseOfId == id ? null : p.SpouseOfId,
             })
             .ToList();
-        return new([.. remaining.Except(all)], Components(remaining) > Components(all));
+        return new RemovalPlan(remaining.Except(all).ToList(), Components(remaining) > Components(all));
     }
 
     private static int Components(IReadOnlyList<PersonRow> people)
@@ -39,8 +46,8 @@ public sealed class FamilyService(IPersonRepository repository)
         var root = people.ToDictionary(p => p.Id, p => p.Id);
         long Find(long x) => root[x] == x ? x : root[x] = Find(root[x]);
         foreach (var p in people)
-            foreach (var other in new[] { p.MotherId, p.FatherId, p.SpouseOfId })
-                if (other is { } o && root.ContainsKey(o)) root[Find(p.Id)] = Find(o);
+            foreach (long? other in new[] { p.MotherId, p.FatherId, p.SpouseOfId })
+                if (other != null && root.ContainsKey(other.Value)) root[Find(p.Id)] = Find(other.Value);
         return people.Count(p => Find(p.Id) == p.Id);
     }
 
@@ -59,14 +66,15 @@ public sealed class FamilyService(IPersonRepository repository)
         if (person.MotherId is not null || person.FatherId is not null)
             throw new ArgumentException("Use AddChildAsync to add a child.");
 
-        if (person.SpouseOfId is not { } partnerId)
+        if (person.SpouseOfId == null)
         {
             if (all.Count != 0) throw new ArgumentException("A person must be a child, spouse or parent of an existing person.");
             return await repository.AddAsync(person);
         }
 
-        if (all.FirstOrDefault(p => p.Id == partnerId) is not { SpouseOfId: null } partner
-            || all.Any(p => p.SpouseOfId == partnerId))
+        long partnerId = person.SpouseOfId.Value;
+        var partner = all.FirstOrDefault(p => p.Id == partnerId);
+        if (partner == null || partner.SpouseOfId != null || all.Any(p => p.SpouseOfId == partnerId))
             throw new ArgumentException("That person already has a spouse.");
 
         // Existing children of the partner gain the new spouse as their other parent, which needs a mother and a father.
@@ -86,7 +94,8 @@ public sealed class FamilyService(IPersonRepository repository)
         var (person, all) = await PrepareAsync(input);
         if (person.MotherId is not null || person.FatherId is not null || person.SpouseOfId is not null)
             throw new ArgumentException("A child has no relations of its own yet.");
-        if (all.FirstOrDefault(p => p.Id == parentId) is not { SpouseOfId: null } parent)
+        var parent = all.FirstOrDefault(p => p.Id == parentId);
+        if (parent == null || parent.SpouseOfId != null)
             throw new ArgumentException("Children attach to the blood relative of a couple.");
 
         var (mother, father) = Parents(parent, all.FirstOrDefault(p => p.SpouseOfId == parentId));
@@ -101,7 +110,8 @@ public sealed class FamilyService(IPersonRepository repository)
         if (person.MotherId is not null || person.FatherId is not null || person.SpouseOfId is not null)
             throw new ArgumentException("A parent has no relations of its own yet.");
         // Only a person with no parents can get one, so nobody ever has more than a mother and a father.
-        if (all.FirstOrDefault(p => p.Id == childId) is not { MotherId: null, FatherId: null } child)
+        var child = all.FirstOrDefault(p => p.Id == childId);
+        if (child == null || child.MotherId != null || child.FatherId != null)
             throw new ArgumentException("That person already has parents.");
 
         var added = await repository.AddAsync(person);
@@ -127,7 +137,8 @@ public sealed class FamilyService(IPersonRepository repository)
         lastName = lastName.Trim();
         Validate(firstName, lastName, gender.ToString());
         var all = await repository.GetAllAsync();
-        if (all.FirstOrDefault(p => p.Id == id) is not { } existing)
+        var existing = all.FirstOrDefault(p => p.Id == id);
+        if (existing == null)
             throw new ArgumentException("No such person.");
         var value = gender.ToString();
         if (all.Any(p => (p.MotherId == id && value != Female) || (p.FatherId == id && value != Male)))
@@ -138,7 +149,8 @@ public sealed class FamilyService(IPersonRepository repository)
     // A couple's children take the female partner as mother and the male one as father; a lone parent fills their own slot.
     private static (long? Mother, long? Father) Parents(PersonRow parent, PersonRow? spouse)
     {
-        PersonRow[] couple = spouse is null ? [parent] : [parent, spouse];
+        var couple = new List<PersonRow> { parent };
+        if (spouse != null) couple.Add(spouse);
         var mother = couple.FirstOrDefault(p => p.Gender == Female);
         var father = couple.FirstOrDefault(p => p.Gender == Male);
         if (spouse is not null && (mother is null || father is null))
@@ -148,7 +160,7 @@ public sealed class FamilyService(IPersonRepository repository)
 
     private static void Validate(string firstName, string lastName, string gender)
     {
-        if (firstName.Length is 0 or > MaxNameLength || lastName.Length is 0 or > MaxNameLength)
+        if (firstName.Length == 0 || firstName.Length > MaxNameLength || lastName.Length == 0 || lastName.Length > MaxNameLength)
             throw new ArgumentException("Name is empty or too long.");
         if (!Enum.GetNames<Gender>().Contains(gender))
             throw new ArgumentException("Unknown gender.");
