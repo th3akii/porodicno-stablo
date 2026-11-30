@@ -33,15 +33,20 @@ public sealed class FamilyQueries(SqliteDb db)
             .OrderBy(p => p.Id)
             .ToListAsync();
 
-    public async Task<PersonRow?> MotherGrandmotherAsync(long id) =>
-        await db.Select<PersonRow>()
-            .InnerJoin<PersonRow>((child, mother) => child.MotherId == mother.Id)
-            .InnerJoin<PersonRow>((j, grandmother) => j.Right.MotherId == grandmother.Id)
-            .Where(j => j.Left.Left.Id == id)
-            .Select(j => j.Right)
-            .FirstOrDefaultAsync();
+    public async Task<IReadOnlyList<PersonRow>> GrandmothersAsync(long id)
+    {
+        var grandmothers = new List<PersonRow>();
 
-    public async Task<PersonRow?> GrandmotherAsync(long id)
+        var mothersMother = await MotherGrandmotherAsync(id);
+        if (mothersMother is not null) grandmothers.Add(mothersMother);
+
+        var fathersMother = await FatherGrandmotherAsync(id);
+        if (fathersMother is not null) grandmothers.Add(fathersMother);
+
+        return grandmothers;
+    }
+    
+    public async Task<PersonRow?> MotherGrandmotherAsync(long id)
     {
         var mother = await MotherAsync(id);
         if (mother is null) return null;
@@ -57,7 +62,7 @@ public sealed class FamilyQueries(SqliteDb db)
     
     public async Task<IReadOnlyList<PersonRow>> MaternalGrandmothersChildrenAsync(long id)
     {
-        var grandmother = await GrandmotherAsync(id);
+        var grandmother = await MotherGrandmotherAsync(id);
         if (grandmother is null) return [];
         return await ChildrenAsync(grandmother.Id);
     }

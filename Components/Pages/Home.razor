@@ -155,7 +155,7 @@
 </div>
 
 @code {
-    enum QueryKind { Mother, Father, Parents, Children, MotherGrandmother, MothersSiblings, FathersSiblings, Grandmother, MotherGrandmothersChildren, FatherGrandmothersChildren }
+    enum QueryKind { Mother, Father, Parents, Children, MotherGrandmother, MothersSiblings, FathersSiblings, Grandmothers, MotherGrandmothersChildren, FatherGrandmothersChildren }
 
     record QueryDef(string Label, QueryKind Kind);
 
@@ -168,7 +168,7 @@
         new("Baba po mami", QueryKind.MotherGrandmother),
         new("Tetke i ujaci po mami", QueryKind.MothersSiblings),
         new("Tetke i stričevi po tati", QueryKind.FathersSiblings),
-        new("Baka", QueryKind.Grandmother),
+        new("Obe bake", QueryKind.Grandmothers),
         new("Sva deca bake po mami", QueryKind.MotherGrandmothersChildren),
         new("Sva deca bake po tati", QueryKind.FatherGrandmothersChildren),
     ];
@@ -184,7 +184,7 @@
             case QueryKind.MotherGrandmother: return AsList(await Queries.MotherGrandmotherAsync(id));
             case QueryKind.MothersSiblings: return await Queries.MothersSiblingsAsync(id);
             case QueryKind.FathersSiblings: return await Queries.FathersSiblingsAsync(id);
-            case QueryKind.Grandmother: return AsList(await Queries.GrandmotherAsync(id));
+            case QueryKind.Grandmothers: return await Queries.GrandmothersAsync(id);
             case QueryKind.MotherGrandmothersChildren: return await Queries.MaternalGrandmothersChildrenAsync(id);
             default: return await Queries.FatherGrandmothersChildrenAsync(id);
         }
@@ -205,7 +205,7 @@
             QueryKind.Father => "Tata",
             QueryKind.Parents => female ? "Mama" : "Tata",
             QueryKind.MotherGrandmother => "Baba",
-            QueryKind.Grandmother => "Baka",
+            QueryKind.Grandmothers => "Baka",
             QueryKind.MothersSiblings => female ? "Tetka" : "Ujak",
             QueryKind.FathersSiblings => female ? "Tetka" : "Stric",
             _ => female ? "Ćerka" : "Sin",
