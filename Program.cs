@@ -15,6 +15,7 @@ var connectionString = Environment.GetEnvironmentVariable("CHETAH_CONNECTION_STR
 builder.Services.AddSingleton(new SqliteDb(connectionString, ChetahSchema.Bindings));
 builder.Services.AddSingleton<IPersonRepository, SqlitePersonRepository>();
 builder.Services.AddSingleton<FamilyService>();
+builder.Services.AddSingleton<FamilyQueries>();
 
 var app = builder.Build();
 

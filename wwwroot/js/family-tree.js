@@ -35,12 +35,15 @@ function init(hostId, dotnetRef) {
 
 function fit(animate) {
   if (!bounds) return;
-  const { width, height } = host.getBoundingClientRect();
+  const { width: hostW, height } = host.getBoundingClientRect();
+  const q = document.getElementById("queries");
+  const left = q?.classList.contains("is-open") ? q.offsetLeft + q.offsetWidth : 0;
+  const width = hostW - left;
   // Room above for the title/edit badge, below for the legend.
   const top = 110, bottom = 70, availH = height - top - bottom;
   const k = Math.min(1, (width - 96) / bounds.w, availH / bounds.h);
   const t = d3.zoomIdentity
-    .translate((width - bounds.w * k) / 2 - bounds.x * k, top + (availH - bounds.h * k) / 2 - bounds.y * k)
+    .translate(left + (width - bounds.w * k) / 2 - bounds.x * k, top + (availH - bounds.h * k) / 2 - bounds.y * k)
     .scale(k);
   const sel = d3.select(host);
   (animate ? sel.transition().duration(DURATION).ease(EASE) : sel).call(zoom.transform, t);
@@ -256,4 +259,4 @@ function focusFirst(selector) {
   document.querySelector(`${selector} input, ${selector} .panel__cancel`)?.focus();
 }
 
-window.familyTree = { init, update, focusFirst };
+window.familyTree = { init, update, focusFirst, fit };

@@ -5,6 +5,7 @@
 @using PorodicnoStablo.Models
 @using PorodicnoStablo.Services
 @inject FamilyService Family
+@inject FamilyQueries Queries
 @inject IJSRuntime JS
 @inject IConfiguration Config
 
@@ -20,6 +21,7 @@
     </div>
 
     <button id="tree-fit" class="tree__fit" type="button">Prikaži sve</button>
+    <button class="tree__queries" type="button" aria-expanded="@queriesOpen" aria-controls="queries" @onclick="ToggleQueries">Upiti</button>
     <div id="tree" role="group" aria-label="Porodično stablo porodice"></div>
 
     <ul class="legend" aria-label="Boje pola">
@@ -32,6 +34,60 @@
     <button class="lock" type="button" aria-label="Administracija" title="Administracija" inert="@isAdmin" @onclick="OpenLogin">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
     </button>
+
+    <aside id="queries" class="queries @(queriesOpen ? "is-open" : "")" inert="@(!queriesOpen)" aria-labelledby="queries-title">
+        <div class="panel__head">
+            <div>
+                <h2 id="queries-title" class="panel__title">Upiti o rodbini</h2>
+                <p class="panel__hint">Odgovori se čitaju direktno iz baze.</p>
+            </div>
+            <button type="button" class="panel__close" aria-label="Zatvori" @onclick="ToggleQueries">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
+        </div>
+
+        <label class="field">
+            <span>Osoba</span>
+            <select class="queries__select" @bind="queryPersonId" @bind:after="RunActiveQuery">
+                @foreach (var p in people)
+                {
+                    <option value="@p.Id">@p.FirstName @p.LastName</option>
+                }
+            </select>
+        </label>
+
+        <div class="queries__list" role="group" aria-label="Upiti">
+            @foreach (var def in QueryDefs)
+            {
+                var d = def;
+                <button type="button" class="queries__btn @(d == activeQuery ? "is-active" : "")" aria-pressed="@(d == activeQuery)" @onclick="() => RunQuery(d)">@d.Label</button>
+            }
+        </div>
+
+        @if (activeQuery is not null)
+        {
+            <section class="queries__result" aria-live="polite" aria-label="Rezultat">
+                <h3>@activeQuery.Label</h3>
+                @if (queryResult.Count == 0)
+                {
+                    <p class="queries__empty">Nema podataka u bazi.</p>
+                }
+                else
+                {
+                    <ul>
+                        @foreach (var r in queryResult)
+                        {
+                            <li data-gender="@r.Gender.ToLowerInvariant()">
+                                <span class="queries__dot"></span>
+                                <span>@r.FirstName @r.LastName</span>
+                                <small>@RoleOf(activeQuery.Kind, r)</small>
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+        }
+    </aside>
 
     <aside id="panel" class="panel @(panelOpen ? "is-open" : "")" inert="@(!panelOpen)" aria-labelledby="panel-title" @onkeydown="OnPanelKey">
         <div class="panel__head">
@@ -99,6 +155,88 @@
 </div>
 
 @code {
+    enum QueryKind { Mother, Father, Parents, Children, MotherGrandmother, MothersSiblings, FathersSiblings, Grandmother, MotherGrandmothersChildren, FatherGrandmothersChildren }
+
+    record QueryDef(string Label, QueryKind Kind);
+
+    static readonly QueryDef[] QueryDefs =
+    [
+        new("Mama", QueryKind.Mother),
+        new("Tata", QueryKind.Father),
+        new("Roditelji", QueryKind.Parents),
+        new("Deca", QueryKind.Children),
+        new("Baba po mami", QueryKind.MotherGrandmother),
+        new("Tetke i ujaci po mami", QueryKind.MothersSiblings),
+        new("Tetke i stričevi po tati", QueryKind.FathersSiblings),
+        new("Baka", QueryKind.Grandmother),
+        new("Sva deca bake po mami", QueryKind.MotherGrandmothersChildren),
+        new("Sva deca bake po tati", QueryKind.FatherGrandmothersChildren),
+    ];
+
+    async Task<IReadOnlyList<PersonRow>> FindAsync(QueryKind kind, long id)
+    {
+        switch (kind)
+        {
+            case QueryKind.Mother: return AsList(await Queries.MotherAsync(id));
+            case QueryKind.Father: return AsList(await Queries.FatherAsync(id));
+            case QueryKind.Parents: return await Queries.ParentsAsync(id);
+            case QueryKind.Children: return await Queries.ChildrenAsync(id);
+            case QueryKind.MotherGrandmother: return AsList(await Queries.MotherGrandmotherAsync(id));
+            case QueryKind.MothersSiblings: return await Queries.MothersSiblingsAsync(id);
+            case QueryKind.FathersSiblings: return await Queries.FathersSiblingsAsync(id);
+            case QueryKind.Grandmother: return AsList(await Queries.GrandmotherAsync(id));
+            case QueryKind.MotherGrandmothersChildren: return await Queries.MaternalGrandmothersChildrenAsync(id);
+            default: return await Queries.FatherGrandmothersChildrenAsync(id);
+        }
+    }
+
+    static IReadOnlyList<PersonRow> AsList(PersonRow? person)
+    {
+        if (person is null) return [];
+        return [person];
+    }
+
+    static string RoleOf(QueryKind kind, PersonRow person)
+    {
+        bool female = person.Gender == nameof(Gender.Female);
+        return kind switch
+        {
+            QueryKind.Mother => "Mama",
+            QueryKind.Father => "Tata",
+            QueryKind.Parents => female ? "Mama" : "Tata",
+            QueryKind.MotherGrandmother => "Baba",
+            QueryKind.Grandmother => "Baka",
+            QueryKind.MothersSiblings => female ? "Tetka" : "Ujak",
+            QueryKind.FathersSiblings => female ? "Tetka" : "Stric",
+            _ => female ? "Ćerka" : "Sin",
+        };
+    }
+
+    bool queriesOpen, refit;
+    long? queryPersonId;
+    QueryDef? activeQuery;
+    IReadOnlyList<PersonRow> queryResult = [];
+
+    void ToggleQueries()
+    {
+        queriesOpen = !queriesOpen;
+        bool selectedExists = people.Any(p => p.Id == queryPersonId);
+        if (!selectedExists) queryPersonId = people.FirstOrDefault()?.Id;
+        refit = true; // "Prikaži sve" must keep the tree clear of the open panel.
+    }
+
+    Task RunQuery(QueryDef def)
+    {
+        activeQuery = def;
+        return RunActiveQuery();
+    }
+
+    async Task RunActiveQuery()
+    {
+        if (activeQuery is null || queryPersonId is null) return;
+        queryResult = await FindAsync(activeQuery.Kind, queryPersonId.Value);
+    }
+
     enum PanelKind { Login, Add, Edit, Remove }
 
     record SlotRef(string Type, long? RelatedId);
@@ -168,6 +306,11 @@
             self = DotNetObjectReference.Create(this);
             await JS.InvokeVoidAsync("familyTree.init", "tree", self);
             await RefreshTree();
+        }
+        if (refit)
+        {
+            refit = false;
+            await JS.InvokeVoidAsync("familyTree.fit", true);
         }
         if (focusPanel)
         {
