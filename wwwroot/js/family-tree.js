@@ -29,7 +29,13 @@ function init(hostId, dotnetRef) {
   zoom = d3.zoom().scaleExtent([0.3, 2]).on("zoom", (e) => {
     stageNode.style.transform = `translate(${e.transform.x}px,${e.transform.y}px) scale(${e.transform.k})`;
   });
-  d3.select(host).call(zoom);
+  // Pinch (ctrlKey wheel) zooms; two-finger scroll pans. Plain mouse wheel now pans too (ctrl+wheel zooms).
+  zoom.filter((e) => (e.type === "wheel" ? e.ctrlKey : !e.button));
+  d3.select(host).call(zoom).on("wheel.pan", (e) => {
+    if (e.ctrlKey) return;
+    e.preventDefault();
+    d3.select(host).call(zoom.translateBy, -e.deltaX / d3.zoomTransform(host).k, -e.deltaY / d3.zoomTransform(host).k);
+  });
   document.getElementById("tree-fit").onclick = () => fit(true);
 }
 
