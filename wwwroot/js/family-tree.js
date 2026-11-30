@@ -97,7 +97,9 @@ function computeLayout(people, edit) {
   // Edit mode draws more lines out of the couple's midpoint, so give them room between the partners.
   const pairGap = edit ? EDIT_PAIR_GAP : PAIR_GAP;
   const unitNode = (u) => {
-    const children = kids(u).filter((c) => c.spouseOfId == null).map((c) => unitNode(unitOf(c)));
+    // A married child goes last: its spouse sits on its right, so siblings placed after it would land on the spouse's side.
+    const children = kids(u).filter((c) => c.spouseOfId == null).map((c) => unitOf(c))
+      .sort((a, b) => !!a.spouse - !!b.spouse).map(unitNode);
     const slot = { slot: { type: "child", relatedId: u.primary.id }, gen: rowOf(u) + 1 };
     // The add-child slot rides beside the first child, away from that child's spouse (and the spouse's parents),
     // instead of being a sibling that d3 would centre the parents over.
